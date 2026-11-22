@@ -3,7 +3,7 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
-use App\Http\Requests\Api\V1\{ResolveRfidMemberRequest, StoreRfidCardRequest};
+use App\Http\Requests\Api\V1\{IndexRfidCardRequest, ResolveRfidMemberRequest, StoreRfidCardRequest};
 use App\Http\Resources\{RfidCardResource, RfidMemberResolutionResource};
 use App\Exceptions\RfidConflictException;
 use App\Models\{Member, RfidCard};
@@ -30,6 +30,22 @@ class RfidController extends Controller
             $status = $exception->reason() === 'uid_not_found' ? Response::HTTP_NOT_FOUND : Response::HTTP_CONFLICT;
             return ApiResponse::error($exception->getMessage(), ['reason' => $exception->reason()], $status);
         }
+    }
+
+    public function globalIndex(IndexRfidCardRequest $request)
+    {
+        $query = RfidCard::with('member')
+            ->when($request->filled('search'), fn ($q) => $q->where('uuid_kartu', 'like', '%'.$request->string('search')->trim().'%'))
+            ->when($request->input('status_kartu', 'all') !== 'all', fn ($q) => $q->where('status_kartu', $request->input('status_kartu')))
+            ->orderBy('uuid_kartu')
+            ->orderBy('id_rfid_cards');
+        $paginator = $query->paginate(min(max($request->integer('per_page', 20), 1), 100))->withQueryString();
+        return ApiResponse::success('Daftar kartu RFID berhasil diambil', RfidCardResource::collection($paginator->items()), [
+            'current_page' => $paginator->currentPage(),
+            'per_page' => $paginator->perPage(),
+            'total' => $paginator->total(),
+            'last_page' => $paginator->lastPage(),
+        ]);
     }
 
     public function index(Member $member, Request $request)

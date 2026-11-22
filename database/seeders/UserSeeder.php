@@ -11,7 +11,6 @@ class UserSeeder extends Seeder
     public function run(): void
     {
         $users = [
-            
             ['username' => 'hillal', 'nama_lengkap' => 'Al Hillal Akbar', 'id_role' => 2, 'email' => 'hilal@powergym.test', 'password' => bcrypt('hilal1234')],
             ['username' => 'azry', 'nama_lengkap' => 'Azry Muhammad Syawal', 'id_role' => 1, 'email' => 'azry@powergym.test', 'password' => bcrypt('azry1234')],
             ['username' => 'bram', 'nama_lengkap' => 'Bernardino Bransman Wangge', 'id_role' => 3, 'email' => 'bram@powergym.test', 'password' => bcrypt('bram1234')]

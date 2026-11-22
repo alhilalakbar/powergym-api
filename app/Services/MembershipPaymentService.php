@@ -3,7 +3,7 @@
 namespace App\Services;
 
 use App\Exceptions\PaymentConflictException;
-use App\Models\{Membership, PaketMembership, PembayaranMembership, RfidCard};
+use App\Models\{Membership, PaketMembership, PembayaranMembership};
 use Carbon\CarbonImmutable;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
@@ -11,8 +11,6 @@ use Illuminate\Support\Facades\Storage;
 
 class MembershipPaymentService
 {
-    public const RFID_FEE = 10000;
-
     public function createMembership(int $memberId, int $packageId): Membership
     {
         return DB::transaction(function () use ($memberId, $packageId): Membership {
@@ -41,9 +39,7 @@ class MembershipPaymentService
             if ($membership->harga_paket_snapshot === null) {
                 throw new PaymentConflictException('Snapshot harga membership tidak tersedia.');
             }
-            $hasCard = RfidCard::where('id_member', $membership->id_member)->exists();
-            $amount = (float) $membership->harga_paket_snapshot + ($hasCard ? 0 : self::RFID_FEE);
-            return PembayaranMembership::create(['id_membership' => $membership->id_membership, 'id_pengguna' => $userId, 'kode_pembayaran_membership' => $this->nextCode(), 'tanggal_pembayaran' => now('Asia/Jakarta'), 'jumlah_pembayaran' => $amount, 'metode_pembayaran' => $method, 'status_pembayaran' => 'pending']);
+            return PembayaranMembership::create(['id_membership' => $membership->id_membership, 'id_pengguna' => $userId, 'kode_pembayaran_membership' => $this->nextCode(), 'tanggal_pembayaran' => now('Asia/Jakarta'), 'jumlah_pembayaran' => $membership->harga_paket_snapshot, 'metode_pembayaran' => $method, 'status_pembayaran' => 'pending']);
         }, 5);
     }
 

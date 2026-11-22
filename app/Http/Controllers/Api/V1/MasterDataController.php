@@ -27,7 +27,7 @@ class MasterDataController extends Controller
     public function users(Request $r)
     {
         $r->validate(['search' => ['sometimes', 'string', 'max:100']]);
-        $q = Pengguna::with('role')->latest('id_pengguna');
+        $q = Pengguna::with('role')->orderBy('username')->orderBy('id_pengguna');
         if ($r->filled('search')) {
             $search = str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $r->input('search'));
             $term = '%'.$search.'%';
@@ -81,7 +81,7 @@ class MasterDataController extends Controller
         $q = Member::query();
         if ($r->filled('status_member') && $r->input('status_member') !== 'all') $q->where('status_member', $r->input('status_member'));
         if ($s = $r->input('search')) $q->where(fn($x) => $x->where('nama_member', 'like', "%$s%")->orWhere('kode_member', 'like', "%$s%"));
-        return $this->collection($q->latest('id_member'), $r, 'Daftar member berhasil diambil');
+        return $this->collection($q->orderBy('kode_member')->orderBy('id_member'), $r, 'Daftar member berhasil diambil');
     }
     public function member(Member $member)
     {
@@ -105,7 +105,7 @@ class MasterDataController extends Controller
             $q->where(fn ($x) => $x->where('kode_paket_membership', 'like', "%$s%")->orWhere('nama_paket_membership', 'like', "%$s%"));
         }
         if ($r->input('status_paket', 'aktif') !== 'all') $q->where('status_paket', $r->input('status_paket', 'aktif'));
-        return $this->collection($q->latest('id_paket_membership'), $r, 'Daftar paket membership berhasil diambil');
+        return $this->collection($q->orderBy('kode_paket_membership')->orderBy('id_paket_membership'), $r, 'Daftar paket membership berhasil diambil');
     }
     public function cashierMembershipPackages(Request $r)
     {
@@ -116,7 +116,7 @@ class MasterDataController extends Controller
                 ->orWhere('nama_paket_membership', 'like', "%$s%"));
         }
         return $this->collection(
-            $q->latest('id_paket_membership'),
+            $q->orderBy('kode_paket_membership')->orderBy('id_paket_membership'),
             $r,
             'Daftar paket membership aktif berhasil diambil',
         );
@@ -141,7 +141,7 @@ class MasterDataController extends Controller
         $q = KategoriProduk::query();
         if ($r->input('status_kategori', 'aktif') !== 'all') $q->where('status_kategori', $r->input('status_kategori', 'aktif'));
         if ($s = $r->input('search')) $q->where('nama_kategori', 'like', "%$s%");
-        return $this->collection($q->latest('id_kategori_produk'), $r, 'Daftar kategori berhasil diambil');
+        return $this->collection($q->orderBy('nama_kategori')->orderBy('id_kategori_produk'), $r, 'Daftar kategori berhasil diambil');
     }
     public function category(KategoriProduk $kategori)
     {
@@ -162,7 +162,7 @@ class MasterDataController extends Controller
         $q = Produk::with('kategori');
         if ($s = $r->input('search')) $q->where(fn($x) => $x->where('nama_produk', 'like', "%$s%")->orWhere('kode_produk', 'like', "%$s%"));
         foreach (['id_kategori_produk', 'status_produk'] as $f) if ($r->filled($f) && $r->input($f) !== 'all') $q->where($f, $r->input($f));
-        return $this->collection($q->latest('id_produk'), $r, 'Daftar produk berhasil diambil');
+        return $this->collection($q->orderBy('kode_produk')->orderBy('id_produk'), $r, 'Daftar produk berhasil diambil');
     }
 
     public function cashierProducts(Request $r)
@@ -175,7 +175,7 @@ class MasterDataController extends Controller
         }
 
         $perPage = min(max((int) $r->input('per_page', 20), 1), 100);
-        $paginator = $q->latest('id_produk')->paginate($perPage)->withQueryString();
+        $paginator = $q->orderBy('kode_produk')->orderBy('id_produk')->paginate($perPage)->withQueryString();
 
         return ApiResponse::success(
             'Daftar produk Kasir berhasil diambil',
@@ -208,7 +208,7 @@ class MasterDataController extends Controller
         $q = SupplierProduk::query();
         if ($r->input('status_supplier', 'aktif') !== 'all') $q->where('status_supplier', $r->input('status_supplier', 'aktif'));
         if ($s = $r->input('search')) $q->where(fn ($x) => $x->where('nama_supplier', 'like', "%$s%")->orWhere('kode_supplier_produk', 'like', "%$s%"));
-        return $this->collection($q->latest('id_supplier_produk'), $r, 'Daftar supplier berhasil diambil');
+        return $this->collection($q->orderBy('kode_supplier_produk')->orderBy('id_supplier_produk'), $r, 'Daftar supplier berhasil diambil');
     }
     public function supplier(SupplierProduk $supplier)
     {
@@ -252,7 +252,16 @@ class MasterDataController extends Controller
 
     public function recycleBin(Request $request)
     {
-        $requested = $request->filled('type') ? [$request->string('type')->toString()] : ['kategori', 'produk', 'supplier', 'paket', 'member'];
+        $requested = $request->filled('type')
+            ? [$request->string('type')->toString()]
+            : ['kategori', 'produk', 'supplier', 'paket', 'member'];
+        if ($request->user()->role->nama_role === 'Owner') {
+            if (in_array('member', $requested, true)) {
+                if ($request->filled('type')) abort(403, 'Recycle bin member hanya dapat diakses Admin.');
+                $requested = array_values(array_diff($requested, ['member']));
+            }
+        }
+        if ($request->input('type') === 'member' && $request->user()->role->nama_role !== 'Admin') abort(403, 'Recycle bin member hanya dapat diakses Admin.');
         if (! in_array($request->user()->role->nama_role, ['Owner', 'Admin'], true)) abort(403, 'Recycle bin hanya dapat diakses Owner atau Admin.');
         if ($requested === []) return ApiResponse::success('Recycle bin berhasil diambil', [], ['current_page' => 1, 'per_page' => 20, 'total' => 0, 'last_page' => 1]);
         $queries = collect($requested)->map(fn ($type) => $this->recycleQuery($type))->values();
@@ -266,6 +275,7 @@ class MasterDataController extends Controller
 
     public function restore(string $type, int $id)
     {
+        if ($type === 'member' && request()->user()->role->nama_role !== 'Admin') abort(403, 'Member hanya dapat dipulihkan Admin.');
         [$model, $status] = $this->recycleTarget($type, $id); $model->update([$status => 'aktif']);
         return ApiResponse::success('Data berhasil dipulihkan', new MasterDataResource($model->fresh()));
     }

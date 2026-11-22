@@ -36,8 +36,8 @@ class InventoryPurchasingService
     {
         return DB::transaction(function () use ($request, $userId, $data) {
             $request = PermintaanPembelian::whereKey($request->getKey())->lockForUpdate()->firstOrFail();
-            if ($request->status_permintaan === 'ditolak') {
-                throw new PaymentConflictException('Permintaan yang ditolak tidak dapat diedit.');
+            if ($request->status_permintaan !== 'pending') {
+                throw new PaymentConflictException('Hanya permintaan pending yang dapat diedit.');
             }
             if ($request->purchases()->exists()) {
                 throw new PaymentConflictException('Permintaan yang sudah digunakan dalam pembelian tidak dapat diedit.');
@@ -84,7 +84,7 @@ class InventoryPurchasingService
             }
             $finalStatus = $details->contains(fn($detail)=>(int)$payload[$detail->id_detail_permintaan]['jumlah_disetujui'] > 0) ? 'disetujui' : 'ditolak';
             if ($status !== $finalStatus) throw new PaymentConflictException('Status keputusan tidak konsisten dengan jumlah persetujuan detail.');
-            $request->update(['id_penyetuju'=>$ownerId,'status_permintaan'=>$finalStatus,'tanggal_persetujuan'=>now('Asia/Jakarta'),'catatan'=>$catatan]);
+            $request->update(['id_penyetuju'=>$ownerId,'status_permintaan'=>$finalStatus,'tanggal_persetujuan'=>now('Asia/Jakarta'),'catatan_persetujuan'=>$catatan]);
             return $request->fresh()->load('details.produk');
         });
     }
@@ -247,7 +247,7 @@ class InventoryPurchasingService
             $products = Produk::whereIn('id_produk', $rows->pluck('id_produk'))->lockForUpdate()->get()->keyBy('id_produk');
             foreach ($rows as $row) if (!$products->has($row['id_produk']) || $products[$row['id_produk']]->status_produk !== 'aktif') throw new PaymentConflictException('Produk tidak aktif untuk pembelian.');
             $requested = $request->details->groupBy('id_produk')->map(fn($items)=>(int)$items->sum('jumlah_disetujui'));
-            $prior = DetailPembelianStok::whereHas('purchase', fn($q)=>$q->where('id_permintaan',$request->id_permintaan)->where('id_pembelian_stok','<>',$purchase->id_pembelian_stok))->select('id_produk',DB::raw('SUM(jumlah) AS total'))->groupBy('id_produk')->pluck('total','id_produk')->map(fn($v)=>(int)$v);
+             $prior = DetailPembelianStok::whereHas('purchase', fn($q)=>$q->where('id_permintaan',$request->id_permintaan)->where('id_pembelian_stok','<>',$purchase->id_pembelian_stok)->where('status_pembelian','dipesan'))->select('id_produk',DB::raw('SUM(jumlah) AS total'))->groupBy('id_produk')->pluck('total','id_produk')->map(fn($v)=>(int)$v);
             foreach ($rows->groupBy('id_produk')->map(fn($items)=>(int)$items->sum('jumlah')) as $productId=>$quantity) if (!$requested->has($productId) || $quantity+(int)$prior->get($productId,0)>(int)$requested->get($productId,0)) throw new PaymentConflictException('Akumulasi pembelian melebihi permintaan.');
             DetailPembelianStok::where('id_pembelian_stok',$purchase->id_pembelian_stok)->delete();
             $total=0;

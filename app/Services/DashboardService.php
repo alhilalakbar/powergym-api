@@ -28,6 +28,41 @@ class DashboardService
     private function ownerKpis(string $start, string $end): array
     {
         $summary = $this->reporting->summary($start, $end);
+        $purchaseKpis = $this->purchaseKpis($start, $end);
+        $today = CarbonImmutable::now(self::TIMEZONE)->toDateString();
+        $activeMembers = DB::table('members')->where('status_member', 'aktif');
+        $currentMembershipMembers = (clone $activeMembers)
+            ->join('membership', 'membership.id_member', '=', 'members.id_member')
+            ->where('membership.status_membership', 'aktif')
+            ->whereDate('membership.tanggal_mulai', '<=', $today)
+            ->whereDate('membership.tanggal_berakhir', '>=', $today)
+            ->distinct('members.id_member')
+            ->count('members.id_member');
+        $expiredMembershipMembers = (clone $activeMembers)
+            ->whereExists(fn ($query) => $query->select(DB::raw(1))
+                ->from('membership as history')
+                ->whereColumn('history.id_member', 'members.id_member'))
+            ->whereNotExists(fn ($query) => $query->select(DB::raw(1))
+                ->from('membership as current')
+                ->whereColumn('current.id_member', 'members.id_member')
+                ->where('current.status_membership', 'aktif')
+                ->whereDate('current.tanggal_mulai', '<=', $today)
+                ->whereDate('current.tanggal_berakhir', '>=', $today))
+            ->count('members.id_member');
+        $products = DB::table('produk');
+        $activeProducts = (clone $products)->where('status_produk', 'aktif');
+        $productTransactions = DB::table('penjualan')
+            ->whereBetween('tanggal_penjualan', [$start.' 00:00:00', $end.' 23:59:59'])
+            ->count();
+        $checkins = DB::table('members_checkins')
+            ->whereBetween('tanggal_checkin', [$start.' 00:00:00', $end.' 23:59:59'])
+            ->count();
+        $newMembers = DB::table('members')
+            ->whereBetween('tanggal_daftar', [$start, $end])
+            ->count();
+        $nonMemberVisits = DB::table('visits')
+            ->whereBetween('tanggal_kunjungan', [$start.' 00:00:00', $end.' 23:59:59'])
+            ->count();
 
         return [
             'total_revenue' => $summary['total_revenue'],
@@ -39,7 +74,62 @@ class DashboardService
             'hpp_complete' => $summary['hpp_complete'],
             'pending_purchase_requests' => DB::table('permintaan_pembelian')->where('status_permintaan', 'pending')->count(),
             'inventory_asset_value' => $this->inventoryAssetValue(),
-            'purchase_expense' => ['available' => false, 'amount' => null, 'label' => 'Belum tersedia'],
+            'purchase_expense' => $purchaseKpis['purchase_expense'],
+            'purchase_total_value' => $purchaseKpis['purchase_total_value'],
+            'purchase_outstanding' => $purchaseKpis['purchase_outstanding'],
+            'total_registered_members' => (clone $activeMembers)->count(),
+            'valid_memberships' => $currentMembershipMembers,
+            'expired_memberships' => $expiredMembershipMembers,
+            'total_registered_products' => (clone $products)->count(),
+            'total_active_products' => (clone $activeProducts)->count(),
+            'low_stock_products' => (clone $activeProducts)
+                ->where('stok', '>', 0)
+                ->whereColumn('stok', '<', 'stok_minimum')
+                ->count(),
+            'out_of_stock_products' => (clone $activeProducts)->where('stok', 0)->count(),
+            'total_stock_units' => (int) (clone $activeProducts)->sum('stok'),
+            'product_transactions' => $productTransactions,
+            'active_members' => (clone $activeMembers)->count(),
+            'today_checkins' => $checkins,
+            'new_members' => $newMembers,
+            'today_visits' => $nonMemberVisits,
+        ];
+    }
+
+    /**
+     * Purchase value uses the order date; cash outflow uses the settlement
+     * date. Outstanding payables are deliberately a current snapshot and do
+     * not inherit the dashboard period.
+     *
+     * @return array<string, mixed>
+     */
+    private function purchaseKpis(string $start, string $end): array
+    {
+        $purchaseTotal = DB::table('pembelian_stok')
+            ->where('status_pembelian', 'dipesan')
+            ->whereBetween('tanggal_pembelian', [$start.' 00:00:00', $end.' 23:59:59'])
+            ->sum('total_harga');
+
+        $purchaseExpense = DB::table('pembelian_stok')
+            ->where('status_pembelian', 'dipesan')
+            ->where('status_pembayaran', 'lunas')
+            ->whereNotNull('tanggal_pelunasan')
+            ->whereBetween('tanggal_pelunasan', [$start.' 00:00:00', $end.' 23:59:59'])
+            ->sum('total_harga');
+
+        $purchaseOutstanding = DB::table('pembelian_stok')
+            ->where('status_pembelian', 'dipesan')
+            ->where('status_pembayaran', 'belum_lunas')
+            ->sum('total_harga');
+
+        return [
+            'purchase_total_value' => $this->money((float) $purchaseTotal),
+            'purchase_expense' => [
+                'available' => true,
+                'amount' => $this->money((float) $purchaseExpense),
+                'label' => 'Pengeluaran pembelian',
+            ],
+            'purchase_outstanding' => $this->money((float) $purchaseOutstanding),
         ];
     }
 
@@ -124,7 +214,6 @@ class DashboardService
         if ($role === 'Owner') {
             if (($kpis['pending_purchase_requests'] ?? 0) > 0) $alerts[] = ['key' => 'pending_purchase_requests', 'message' => 'Permintaan pembelian menunggu persetujuan.'];
             if (($kpis['hpp_complete'] ?? true) === false) $alerts[] = ['key' => 'hpp_incomplete', 'message' => 'HPP penjualan belum lengkap.'];
-            $alerts[] = ['key' => 'purchase_expense_unavailable', 'message' => 'Pengeluaran pembelian: Belum tersedia.'];
         }
         if ($role === 'Admin' && ($kpis['low_stock_products'] ?? 0) > 0) $alerts[] = ['key' => 'low_stock', 'message' => 'Terdapat produk aktif di bawah stok minimum.'];
         return $alerts;

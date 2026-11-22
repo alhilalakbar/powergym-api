@@ -46,4 +46,5 @@ class Pengguna extends Authenticatable
     public function sales() { return $this->hasMany(Penjualan::class, 'id_pengguna', 'id_pengguna'); }
     public function checkins() { return $this->hasMany(MemberCheckin::class, 'id_pengguna', 'id_pengguna'); }
     public function reportExports() { return $this->hasMany(ReportExport::class, 'id_pengguna', 'id_pengguna'); }
+    public function fcmDeviceTokens() { return $this->hasMany(FcmDeviceToken::class, 'id_pengguna', 'id_pengguna'); }
 }

@@ -195,7 +195,7 @@ class ReportingService
             };
             $query->where($statusColumn, $filters['status']);
         }
-        return $query->orderByRaw('paid_at IS NULL')->orderByDesc('paid_at')->paginate($this->perPage($filters['per_page'] ?? 20));
+        return $query->orderByRaw('paid_at IS NULL')->orderByDesc('paid_at')->orderByDesc('id')->paginate($this->perPage($filters['per_page'] ?? 20));
     }
 
     /** @return array<string, mixed> */

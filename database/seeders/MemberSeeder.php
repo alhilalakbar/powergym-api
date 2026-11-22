@@ -11,7 +11,6 @@ class MemberSeeder extends Seeder
     public function run(): void
     {
         $members = [
-            ['kode_member' => 'MBR-0001', 'nama_member' => 'Test Member One'],
             [
                 'kode_member' => 'MBR-001',
                 'nama_member' => 'Samuel Gabe Hutapea',

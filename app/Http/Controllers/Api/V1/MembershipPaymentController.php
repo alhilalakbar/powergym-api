@@ -65,7 +65,10 @@ class MembershipPaymentController extends Controller
     }
     public function payment(PembayaranMembership $payment)
     {
-        return ApiResponse::success('Detail pembayaran berhasil diambil', new PaymentResource($payment->load('membership')));
+        return ApiResponse::success('Detail pembayaran berhasil diambil', new PaymentResource($payment->load([
+            'membership.member',
+            'membership.paket',
+        ])));
     }
     public function memberPayments(Member $member)
     {

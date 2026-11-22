@@ -94,7 +94,8 @@ class InventoryResource extends JsonResource
                     'kode_pembelian' => $this->purchase->kode_pembelian,
                     'supplier' => $this->purchase->supplier?->only(['id_supplier_produk', 'kode_supplier_produk', 'nama_supplier']),
                 ] : null,
-                'id_penerima' => $this->id_penerima,
+                 'id_penerima' => $this->id_penerima,
+                 'penerima' => $this->penerima ? ['id_pengguna' => $this->penerima->id_pengguna, 'nama_penerima' => $this->penerima->nama_lengkap] : null,
                 'tanggal_penerimaan' => $this->tanggal_penerimaan,
                 'catatan' => $this->catatan,
                 'details' => $this->details->map(fn ($detail) => [
@@ -109,7 +110,7 @@ class InventoryResource extends JsonResource
 
          if ($this->resource instanceof PermintaanPembelian) {
             $this->resource->loadMissing(['details.produk','pengaju','penyetuju']);
-             return ['id_permintaan'=>$this->id_permintaan,'kode_permintaan'=>$this->kode_permintaan,'id_pengaju'=>$this->id_pengaju,'pengaju'=>$this->pengaju?->only(['id_pengguna','nama_lengkap','username']),'id_penyetuju'=>$this->id_penyetuju,'penyetuju'=>$this->penyetuju?->only(['id_pengguna','nama_lengkap','username']),'tanggal_permintaan'=>$this->tanggal_permintaan,'tanggal_persetujuan'=>$this->tanggal_persetujuan,'status_permintaan'=>$this->status_permintaan,'alasan'=>$this->alasan,'catatan'=>$this->catatan,'details'=>$this->details->map(fn($d)=>['id_detail_permintaan'=>$d->id_detail_permintaan,'id_permintaan'=>$d->id_permintaan,'id_produk'=>$d->id_produk,'produk'=>$d->produk?->only(['id_produk','id_kategori_produk','kode_produk','nama_produk','harga','stok','stok_minimum','status_produk']),'jumlah_diminta'=>$d->jumlah_diminta,'jumlah_disetujui'=>$d->jumlah_disetujui,'jumlah_sudah_dipesan'=>(int)($d->jumlah_sudah_dipesan ?? 0),'jumlah_tersisa'=>(int)($d->jumlah_tersisa ?? max(0,(int)($d->jumlah_disetujui ?? 0))),'catatan'=>$d->catatan])->values()->all()];
+             return ['id_permintaan'=>$this->id_permintaan,'kode_permintaan'=>$this->kode_permintaan,'id_pengaju'=>$this->id_pengaju,'pengaju'=>$this->pengaju?->only(['id_pengguna','nama_lengkap','username']),'id_penyetuju'=>$this->id_penyetuju,'penyetuju'=>$this->penyetuju?->only(['id_pengguna','nama_lengkap','username']),'tanggal_permintaan'=>$this->tanggal_permintaan,'tanggal_persetujuan'=>$this->tanggal_persetujuan,'status_permintaan'=>$this->status_permintaan,'alasan'=>$this->alasan,'catatan'=>$this->catatan,'catatan_persetujuan'=>$this->catatan_persetujuan,'details'=>$this->details->map(fn($d)=>['id_detail_permintaan'=>$d->id_detail_permintaan,'id_permintaan'=>$d->id_permintaan,'id_produk'=>$d->id_produk,'produk'=>$d->produk?->only(['id_produk','id_kategori_produk','kode_produk','nama_produk','harga','stok','stok_minimum','status_produk']),'jumlah_diminta'=>$d->jumlah_diminta,'jumlah_disetujui'=>$d->jumlah_disetujui,'jumlah_sudah_dipesan'=>(int)($d->jumlah_sudah_dipesan ?? 0),'jumlah_tersisa'=>(int)($d->jumlah_tersisa ?? max(0,(int)($d->jumlah_disetujui ?? 0))),'catatan'=>$d->catatan])->values()->all()];
         }
 
         return $this->resource->toArray();
