@@ -12,7 +12,9 @@ class PurchasingFixtureSeeder extends Seeder
         $admin = DB::table('pengguna')->where('username', 'admin1')->value('id_pengguna');
         $product = DB::table('produk')->where('kode_produk', 'PRD-001')->value('id_produk');
         $supplier = DB::table('supplier_produk')->value('id_supplier_produk');
-        if (!$admin || !$product || !$supplier) return;
+        if (! $admin || ! $product || ! $supplier) {
+            return;
+        }
         $request = DB::table('permintaan_pembelian')->insertGetId([
             'id_pengaju' => $admin,
             'kode_permintaan' => 'PRQ-0001',

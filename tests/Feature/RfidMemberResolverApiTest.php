@@ -2,9 +2,14 @@
 
 namespace Tests\Feature;
 
-use App\Models\{Member, MemberCheckin, Membership, PaketMembership, PembayaranMembership, Pengguna, RfidCard};
+use App\Models\Member;
+use App\Models\MemberCheckin;
+use App\Models\Membership;
+use App\Models\PaketMembership;
+use App\Models\PembayaranMembership;
+use App\Models\Pengguna;
+use App\Models\RfidCard;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
-use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
 class RfidMemberResolverApiTest extends TestCase

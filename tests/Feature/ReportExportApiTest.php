@@ -2,10 +2,16 @@
 
 namespace Tests\Feature;
 
-use App\Models\{DetailPenjualan, Pengguna, Penjualan, Produk};
+use App\Exports\ReportExcelExport;
+use App\Models\DetailPenjualan;
+use App\Models\Pengguna;
+use App\Models\Penjualan;
+use App\Models\Produk;
+use App\Services\ReportingService;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\Storage;
 use Maatwebsite\Excel\Facades\Excel;
+use PhpOffice\PhpSpreadsheet\IOFactory;
 use Tests\TestCase;
 
 class ReportExportApiTest extends TestCase
@@ -58,11 +64,11 @@ class ReportExportApiTest extends TestCase
         $owner = Pengguna::where('username', 'owner')->firstOrFail();
         $response = $this->actingAs($owner, 'sanctum')->get('/api/v1/reports/sales/export/xlsx?start=2026-11-10&end=2026-11-10');
         $response->assertOk()->assertDownload('laporan-power-gym.xlsx');
-        $data = app(\App\Services\ReportingService::class)->exportData('2026-11-10', '2026-11-10');
-        $raw = Excel::raw(new \App\Exports\ReportExcelExport($data), \Maatwebsite\Excel\Excel::XLSX);
+        $data = app(ReportingService::class)->exportData('2026-11-10', '2026-11-10');
+        $raw = Excel::raw(new ReportExcelExport($data), \Maatwebsite\Excel\Excel::XLSX);
         $path = tempnam(sys_get_temp_dir(), 'powergym-export-').'.xlsx';
         file_put_contents($path, $raw);
-        $spreadsheet = \PhpOffice\PhpSpreadsheet\IOFactory::load($path);
+        $spreadsheet = IOFactory::load($path);
         $this->assertSame(6, $spreadsheet->getSheetCount());
         $this->assertSame([
             'Ringkasan',
@@ -90,6 +96,7 @@ class ReportExportApiTest extends TestCase
         $product = Produk::where('status_produk', 'aktif')->firstOrFail();
         $sale = Penjualan::create(['id_pengguna' => Pengguna::where('username', 'kasir1')->value('id_pengguna'), 'kode_penjualan' => $code.'-'.uniqid(), 'tanggal_penjualan' => '2026-11-10 08:00:00', 'total_harga' => $total, 'metode_pembayaran' => 'tunai', 'status_pembayaran' => $status, 'waktu_pembayaran_berhasil' => $paidAt]);
         DetailPenjualan::create(['id_penjualan' => $sale->id_penjualan, 'id_produk' => $product->id_produk, 'jumlah' => 1, 'harga_jual_satuan' => $total, 'hpp_satuan' => $hpp, 'subtotal' => $total]);
+
         return $sale;
     }
 }

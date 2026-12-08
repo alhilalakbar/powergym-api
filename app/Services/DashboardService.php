@@ -73,7 +73,6 @@ class DashboardService
             'product_profit' => $summary['product_profit'],
             'hpp_complete' => $summary['hpp_complete'],
             'pending_purchase_requests' => DB::table('permintaan_pembelian')->where('status_permintaan', 'pending')->count(),
-            'inventory_asset_value' => $this->inventoryAssetValue(),
             'purchase_expense' => $purchaseKpis['purchase_expense'],
             'purchase_total_value' => $purchaseKpis['purchase_total_value'],
             'purchase_outstanding' => $purchaseKpis['purchase_outstanding'],
@@ -83,8 +82,7 @@ class DashboardService
             'total_registered_products' => (clone $products)->count(),
             'total_active_products' => (clone $activeProducts)->count(),
             'low_stock_products' => (clone $activeProducts)
-                ->where('stok', '>', 0)
-                ->whereColumn('stok', '<', 'stok_minimum')
+                ->whereColumn('stok', '<=', 'stok_minimum')
                 ->count(),
             'out_of_stock_products' => (clone $activeProducts)->where('stok', 0)->count(),
             'total_stock_units' => (int) (clone $activeProducts)->sum('stok'),
@@ -138,7 +136,7 @@ class DashboardService
         $activeProducts = DB::table('produk')->where('status_produk', 'aktif');
 
         return [
-            'low_stock_products' => (clone $activeProducts)->whereColumn('stok', '<', 'stok_minimum')->count(),
+            'low_stock_products' => (clone $activeProducts)->whereColumn('stok', '<=', 'stok_minimum')->count(),
             'pending_purchase_requests' => DB::table('permintaan_pembelian')->where('status_permintaan', 'pending')->count(),
             'approved_purchase_requests' => DB::table('permintaan_pembelian')->where('status_permintaan', 'disetujui')->count(),
             'rejected_purchase_requests' => DB::table('permintaan_pembelian')->where('status_permintaan', 'ditolak')->count(),
@@ -179,22 +177,12 @@ class DashboardService
         ];
     }
 
-    private function inventoryAssetValue(): string
-    {
-        $opening = DB::table('detail_stok_awal')->join('stok_awal', 'stok_awal.id_stok_awal', '=', 'detail_stok_awal.id_stok_awal')->where('stok_awal.status_stok_awal', 'posted')->where('qty_tersisa', '>', 0)
-            ->selectRaw('COALESCE(SUM(qty_tersisa * harga_perolehan_satuan), 0) AS value')->value('value');
-        $receipts = DB::table('detail_penerimaan_pembelian AS receipt_detail')
-            ->join('detail_pembelian_stok AS purchase_detail', 'purchase_detail.id_detail_pembelian_stok', '=', 'receipt_detail.id_detail_pembelian_stok')
-            ->where('receipt_detail.qty_tersisa', '>', 0)
-            ->selectRaw('COALESCE(SUM(receipt_detail.qty_tersisa * purchase_detail.harga_beli_satuan), 0) AS value')->value('value');
-
-        return $this->money((float) $opening + (float) $receipts);
-    }
-
     private function rangeFor(string $role, string $period, ?string $start, ?string $end): array
     {
         $now = CarbonImmutable::now(self::TIMEZONE);
-        if ($role !== 'Owner') $period = 'today';
+        if ($role !== 'Owner') {
+            $period = 'today';
+        }
 
         [$from, $to] = match ($period) {
             'last_7_days' => [$now->subDays(6)->startOfDay(), $now->endOfDay()],
@@ -212,12 +200,22 @@ class DashboardService
     {
         $alerts = [];
         if ($role === 'Owner') {
-            if (($kpis['pending_purchase_requests'] ?? 0) > 0) $alerts[] = ['key' => 'pending_purchase_requests', 'message' => 'Permintaan pembelian menunggu persetujuan.'];
-            if (($kpis['hpp_complete'] ?? true) === false) $alerts[] = ['key' => 'hpp_incomplete', 'message' => 'HPP penjualan belum lengkap.'];
+            if (($kpis['pending_purchase_requests'] ?? 0) > 0) {
+                $alerts[] = ['key' => 'pending_purchase_requests', 'message' => 'Permintaan pembelian menunggu persetujuan.'];
+            }
+            if (($kpis['hpp_complete'] ?? true) === false) {
+                $alerts[] = ['key' => 'hpp_incomplete', 'message' => 'HPP penjualan belum lengkap.'];
+            }
         }
-        if ($role === 'Admin' && ($kpis['low_stock_products'] ?? 0) > 0) $alerts[] = ['key' => 'low_stock', 'message' => 'Terdapat produk aktif di bawah stok minimum.'];
+        if ($role === 'Admin' && ($kpis['low_stock_products'] ?? 0) > 0) {
+            $alerts[] = ['key' => 'low_stock', 'message' => 'Terdapat produk aktif di bawah stok minimum.'];
+        }
+
         return $alerts;
     }
 
-    private function money(float|int $value): string { return number_format((float) $value, 2, '.', ''); }
+    private function money(float|int $value): string
+    {
+        return number_format((float) $value, 2, '.', '');
+    }
 }

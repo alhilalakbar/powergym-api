@@ -65,7 +65,9 @@ class PurchasingReportResource extends JsonResource
 
     private function documentAvailable(?string $path, string $type): bool
     {
-        if ($path === null || ! str_starts_with($path, $type.'/')) return false;
+        if ($path === null || ! str_starts_with($path, $type.'/')) {
+            return false;
+        }
         try {
             return Storage::disk('purchase_documents')->exists($path);
         } catch (\Throwable) {

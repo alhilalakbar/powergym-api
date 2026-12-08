@@ -3,10 +3,13 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
-use App\Http\Requests\Api\V1\{ChangeOwnPasswordRequest, LoginRequest, UpdateOwnProfileRequest};
+use App\Http\Requests\Api\V1\ChangeOwnPasswordRequest;
+use App\Http\Requests\Api\V1\LoginRequest;
+use App\Http\Requests\Api\V1\UpdateOwnProfileRequest;
 use App\Http\Resources\PenggunaResource;
 use App\Models\Pengguna;
 use App\Support\ApiResponse;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
 use Laravel\Sanctum\PersonalAccessToken;
@@ -14,7 +17,7 @@ use Symfony\Component\HttpFoundation\Response;
 
 class AuthController extends Controller
 {
-    public function login(LoginRequest $request): Response|\Illuminate\Http\JsonResponse
+    public function login(LoginRequest $request): Response|JsonResponse
     {
         $pengguna = Pengguna::query()
             ->with('role')
@@ -34,14 +37,14 @@ class AuthController extends Controller
         ]);
     }
 
-    public function me(Request $request): \Illuminate\Http\JsonResponse
+    public function me(Request $request): JsonResponse
     {
         return ApiResponse::success('Data pengguna berhasil diambil', [
             'user' => new PenggunaResource($request->user()->load('role')),
         ]);
     }
 
-    public function updateOwnProfile(UpdateOwnProfileRequest $request): \Illuminate\Http\JsonResponse
+    public function updateOwnProfile(UpdateOwnProfileRequest $request): JsonResponse
     {
         $user = $request->user();
         $user->update($request->validated());
@@ -51,7 +54,7 @@ class AuthController extends Controller
         ]);
     }
 
-    public function changeOwnPassword(ChangeOwnPasswordRequest $request): \Illuminate\Http\JsonResponse
+    public function changeOwnPassword(ChangeOwnPasswordRequest $request): JsonResponse
     {
         $user = $request->user();
 
@@ -71,7 +74,7 @@ class AuthController extends Controller
         return ApiResponse::success('Password berhasil diubah. Silakan login kembali.');
     }
 
-    public function logout(Request $request): \Illuminate\Http\JsonResponse
+    public function logout(Request $request): JsonResponse
     {
         $token = $request->bearerToken();
 

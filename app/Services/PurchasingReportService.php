@@ -2,9 +2,9 @@
 
 namespace App\Services;
 
+use App\Models\PembelianStok;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
-use App\Models\PembelianStok;
 
 class PurchasingReportService
 {
@@ -14,6 +14,7 @@ class PurchasingReportService
     {
         $query = PembelianStok::query()->with(['details.produk', 'supplier', 'request']);
         $this->applyFilters($query, $filters);
+
         return $query->latest('id_pembelian_stok')
             ->paginate(min(max((int) ($filters['per_page'] ?? 20), 1), 100))
             ->withQueryString();
@@ -79,16 +80,21 @@ class PurchasingReportService
             }
             $filters['page']++;
         } while ($filters['page'] <= $page->lastPage());
+
         return $rows;
     }
 
     private function applyFilters($query, array $filters): void
     {
         foreach (['status_penerimaan', 'status_pembayaran', 'status_pembelian', 'id_supplier_produk', 'id_permintaan'] as $field) {
-            if (array_key_exists($field, $filters)) $query->where($field, $filters[$field]);
+            if (array_key_exists($field, $filters)) {
+                $query->where($field, $filters[$field]);
+            }
         }
-        if (!empty($filters['search'])) $query->where('kode_pembelian', 'like', '%'.$filters['search'].'%');
-        if (!empty($filters['date_from']) || !empty($filters['date_to'])) {
+        if (! empty($filters['search'])) {
+            $query->where('kode_pembelian', 'like', '%'.$filters['search'].'%');
+        }
+        if (! empty($filters['date_from']) || ! empty($filters['date_to'])) {
             $from = CarbonImmutable::createFromFormat('!Y-m-d', $filters['date_from'] ?? $filters['date_to'], self::TIMEZONE)->startOfDay();
             $to = CarbonImmutable::createFromFormat('!Y-m-d', $filters['date_to'] ?? $filters['date_from'], self::TIMEZONE)->endOfDay();
             $query->whereBetween('tanggal_pembelian', [$from->format('Y-m-d H:i:s'), $to->format('Y-m-d H:i:s')]);

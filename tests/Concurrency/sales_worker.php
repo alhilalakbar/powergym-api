@@ -2,12 +2,13 @@
 
 use App\Models\Penjualan;
 use App\Services\SalesService;
+use Illuminate\Contracts\Console\Kernel;
 
 require __DIR__.'/../../vendor/autoload.php';
 $app = require __DIR__.'/../../bootstrap/app.php';
-$app->make(\Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+$app->make(Kernel::class)->bootstrap();
 
-if (config('database.connections.mysql.database') !== 'power_gym_test') {
+if (config('database.connections.mysql.database') !== env('CONCURRENCY_TEST_DATABASE', 'power_gym_simplified_test')) {
     exit(2);
 }
 

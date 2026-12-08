@@ -2,11 +2,17 @@
 
 namespace Tests\Feature;
 
-use App\Models\{Member, MemberCheckin, Membership, PaketMembership, PembayaranMembership, Pengguna, RfidCard};
+use App\Models\Member;
+use App\Models\MemberCheckin;
+use App\Models\Membership;
+use App\Models\PaketMembership;
+use App\Models\PembayaranMembership;
+use App\Models\Pengguna;
+use App\Models\RfidCard;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
-use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Tests\TestCase;
 
 class RfidCheckinApiTest extends TestCase
@@ -192,7 +198,10 @@ class RfidCheckinApiTest extends TestCase
         $this->asKasir()->getJson('/api/v1/member-checkins?date_from=2026-12-31&date_to=2026-01-01')->assertUnprocessable();
     }
 
-    private function memberWithoutCard(): Member { return Member::whereDoesntHave('rfidCards')->firstOrFail(); }
+    private function memberWithoutCard(): Member
+    {
+        return Member::whereDoesntHave('rfidCards')->firstOrFail();
+    }
 
     private function eligibleMember(string $code): Member
     {
@@ -200,8 +209,12 @@ class RfidCheckinApiTest extends TestCase
         $package = PaketMembership::firstOrFail();
         $membership = Membership::create(['id_member' => $member->id_member, 'id_paket_membership' => $package->id_paket_membership, 'harga_paket_snapshot' => $package->harga, 'durasi_paket_snapshot' => $package->durasi, 'tanggal_mulai' => now()->subDay()->toDateString(), 'tanggal_berakhir' => now()->addMonth()->toDateString(), 'status_membership' => 'aktif']);
         PembayaranMembership::create(['id_membership' => $membership->id_membership, 'id_pengguna' => Pengguna::where('username', 'kasir1')->value('id_pengguna'), 'kode_pembayaran_membership' => 'PAY-TEST-'.uniqid(), 'tanggal_pembayaran' => now(), 'jumlah_pembayaran' => 1, 'metode_pembayaran' => 'tunai', 'status_pembayaran' => 'berhasil']);
+
         return $member;
     }
 
-    private function asKasir(): self { return $this->actingAs(Pengguna::where('username', 'kasir1')->firstOrFail(), 'sanctum'); }
+    private function asKasir(): self
+    {
+        return $this->actingAs(Pengguna::where('username', 'kasir1')->firstOrFail(), 'sanctum');
+    }
 }

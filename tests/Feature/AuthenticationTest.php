@@ -3,8 +3,8 @@
 namespace Tests\Feature;
 
 use App\Models\Pengguna;
-use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Route;
 use Laravel\Sanctum\PersonalAccessToken;
 use Tests\TestCase;
 

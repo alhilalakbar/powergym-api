@@ -2,9 +2,10 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
-class ReportExport extends \Illuminate\Database\Eloquent\Model
+class ReportExport extends Model
 {
     protected $table = 'report_exports';
 

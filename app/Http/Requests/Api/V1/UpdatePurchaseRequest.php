@@ -6,7 +6,10 @@ use Illuminate\Foundation\Http\FormRequest;
 
 class UpdatePurchaseRequest extends FormRequest
 {
-    public function authorize(): bool { return $this->user()?->role?->nama_role === 'Admin'; }
+    public function authorize(): bool
+    {
+        return $this->user()?->role?->nama_role === 'Admin';
+    }
 
     public function rules(): array
     {

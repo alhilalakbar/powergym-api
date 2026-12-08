@@ -1,29 +1,25 @@
 <?php
+
 namespace App\Http\Controllers\Api\V1;
+
 use App\Http\Controllers\Controller;
-use App\Http\Requests\Api\V1\{
-    CancelPurchaseRequest,
-    ConfirmPurchaseRequest,
-    DecidePurchaseRequestRequest,
-    PayPurchaseRequest,
-    ReceiptReportRequest,
-    StoreOpeningStockRequest,
-    StorePurchaseRequest,
-    StorePurchaseRequestRequest,
-    StoreReceiptRequest,
-    UpdateOpeningStockRequest,
-    UpdatePurchaseRequest,
-    UpdatePurchaseRequestRequest,
-    UploadPurchaseDocumentRequest
-};
+use App\Http\Requests\Api\V1\CancelPurchaseRequest;
+use App\Http\Requests\Api\V1\ConfirmPurchaseRequest;
+use App\Http\Requests\Api\V1\DecidePurchaseRequestRequest;
+use App\Http\Requests\Api\V1\PayPurchaseRequest;
+use App\Http\Requests\Api\V1\ReceiptReportRequest;
+use App\Http\Requests\Api\V1\StorePurchaseRequest;
+use App\Http\Requests\Api\V1\StorePurchaseRequestRequest;
+use App\Http\Requests\Api\V1\StoreReceiptRequest;
+use App\Http\Requests\Api\V1\UpdatePurchaseRequest;
+use App\Http\Requests\Api\V1\UpdatePurchaseRequestRequest;
+use App\Http\Requests\Api\V1\UploadPurchaseDocumentRequest;
 use App\Http\Resources\InventoryResource;
 use App\Jobs\SendPurchaseRequestPushNotification;
-use App\Models\{
-    PembelianStok,
-    PenerimaanPembelian,
-    PermintaanPembelian,
-    StokAwal
-};
+use App\Models\PembelianStok;
+use App\Models\PenerimaanPembelian;
+use App\Models\Pengguna;
+use App\Models\PermintaanPembelian;
 use App\Services\InventoryPurchasingService;
 use App\Services\PurchaseRequestDocumentService;
 use App\Support\ApiResponse;
@@ -88,15 +84,15 @@ class InventoryPurchasingController extends Controller
         }
 
         if ($r->filled('search')) {
-            $term = '%' . $r->input('search') . '%';
+            $term = '%'.$r->input('search').'%';
 
             $q->where(function ($query) use ($term): void {
                 $query->where('kode_permintaan', 'like', $term)
                     ->orWhere('alasan', 'like', $term)
-                    ->orWhereHas('pengaju', fn($user) => $user
+                    ->orWhereHas('pengaju', fn ($user) => $user
                         ->where('nama_lengkap', 'like', $term)
                         ->orWhere('username', 'like', $term))
-                    ->orWhereHas('details.produk', fn($product) => $product
+                    ->orWhereHas('details.produk', fn ($product) => $product
                         ->where('kode_produk', 'like', $term)
                         ->orWhere('nama_produk', 'like', $term));
             });
@@ -228,11 +224,10 @@ class InventoryPurchasingController extends Controller
 
         return response($pdf->output(), Response::HTTP_OK, [
             'Content-Type' => 'application/pdf',
-            'Content-Disposition' => 'inline; filename="' . $prefix . $code . '.pdf"',
+            'Content-Disposition' => 'inline; filename="'.$prefix.$code.'.pdf"',
             'Cache-Control' => 'private, no-store',
         ]);
     }
-
 
     public function storeRequest(StorePurchaseRequestRequest $r)
     {
@@ -241,9 +236,9 @@ class InventoryPurchasingController extends Controller
             $r->validated()
         );
 
-        $ownerIds = \App\Models\Pengguna::whereHas(
+        $ownerIds = Pengguna::whereHas(
             'role',
-            fn($q) => $q->where('nama_role', 'Owner')
+            fn ($q) => $q->where('nama_role', 'Owner')
         )->pluck('id_pengguna');
 
         foreach ($ownerIds as $ownerId) {
@@ -262,7 +257,6 @@ class InventoryPurchasingController extends Controller
             Response::HTTP_CREATED
         );
     }
-
 
     public function updateRequest(
         UpdatePurchaseRequestRequest $r,
@@ -302,7 +296,7 @@ class InventoryPurchasingController extends Controller
             (int) $result->id_pengaju,
             $result->id_permintaan,
             $type,
-            "purchase-request:{$result->id_permintaan}:" .
+            "purchase-request:{$result->id_permintaan}:".
                 ($status === 'disetujui' ? 'approved' : 'rejected')
         );
 
@@ -336,7 +330,7 @@ class InventoryPurchasingController extends Controller
 
             $q->whereRaw(
                 "kode_pembelian LIKE ? ESCAPE '\\\\'",
-                ['%' . $search . '%']
+                ['%'.$search.'%']
             );
         }
 
@@ -356,13 +350,13 @@ class InventoryPurchasingController extends Controller
 
         match ($r->input('lifecycle')) {
             'berjalan' => $q->where(
-                fn($query) => $query
+                fn ($query) => $query
                     ->where('status_pembelian', '<>', 'dibatalkan')
                     ->where('status_penerimaan', '<>', 'selesai_diterima')
             ),
 
             'riwayat' => $q->where(
-                fn($query) => $query
+                fn ($query) => $query
                     ->where('status_pembelian', 'dibatalkan')
                     ->orWhere('status_penerimaan', 'selesai_diterima')
             ),
@@ -541,7 +535,7 @@ class InventoryPurchasingController extends Controller
         $path = $purchase->{$type};
 
         abort_if(
-            !$path || !str_starts_with($path, $type . '/'),
+            ! $path || ! str_starts_with($path, $type.'/'),
             404
         );
 
@@ -570,7 +564,6 @@ class InventoryPurchasingController extends Controller
             ]
         );
     }
-
 
     public function receipt(
         StoreReceiptRequest $r,
@@ -628,7 +621,7 @@ class InventoryPurchasingController extends Controller
 
             $q->whereRaw(
                 "kode_penerimaan LIKE ? ESCAPE '\\\\'",
-                ['%' . $search . '%']
+                ['%'.$search.'%']
             );
         }
 
@@ -655,7 +648,7 @@ class InventoryPurchasingController extends Controller
 
             $q->whereRaw(
                 "kode_penerimaan LIKE ? ESCAPE '\\\\'",
-                ['%' . $search . '%']
+                ['%'.$search.'%']
             );
         }
 
@@ -669,7 +662,7 @@ class InventoryPurchasingController extends Controller
         if ($r->filled('id_supplier_produk')) {
             $q->whereHas(
                 'purchase',
-                fn($purchase) => $purchase->where(
+                fn ($purchase) => $purchase->where(
                     'id_supplier_produk',
                     $r->integer('id_supplier_produk')
                 )
@@ -688,97 +681,6 @@ class InventoryPurchasingController extends Controller
             $q,
             $r,
             'Riwayat penerimaan stok berhasil diambil'
-        );
-    }
-
-    public function opening(StoreOpeningStockRequest $r)
-    {
-        return ApiResponse::success(
-            'Stok awal berhasil dicatat',
-            new InventoryResource(
-                $this->service->opening(
-                    $r->user()->id_pengguna,
-                    $r->validated()
-                )
-            ),
-            null,
-            Response::HTTP_CREATED
-        );
-    }
-
-    public function openings(Request $r)
-    {
-        $q = StokAwal::with([
-            'details.produk',
-            'pengguna',
-        ])->latest('id_stok_awal');
-
-        if ($r->filled('status_stok_awal')) {
-            $q->where('status_stok_awal', $r->input('status_stok_awal'));
-        }
-
-        if ($r->filled('search')) {
-            $search = $r->input('search');
-
-            $q->where(function ($query) use ($search) {
-                $query->where('kode_stok_awal', 'like', "%{$search}%")
-                    ->orWhere('catatan', 'like', "%{$search}%")
-                    ->orWhereHas('pengguna', fn($user) => $user
-                        ->where('nama_lengkap', 'like', "%{$search}%"))
-                    ->orWhereHas('details.produk', fn($product) => $product
-                        ->where('kode_produk', 'like', "%{$search}%")
-                        ->orWhere('nama_produk', 'like', "%{$search}%"));
-            });
-        }
-
-        return $this->list(
-            $q,
-            $r,
-            'Daftar stok awal berhasil diambil'
-        );
-    }
-
-    public function openingDetail(StokAwal $stock)
-    {
-        return ApiResponse::success(
-            'Detail stok awal berhasil diambil',
-            new InventoryResource(
-                $stock->load([
-                    'details.produk',
-                    'pengguna',
-                ])
-            )
-        );
-    }
-
-    public function updateOpening(
-        UpdateOpeningStockRequest $r,
-        StokAwal $stock
-    ) {
-        return ApiResponse::success(
-            'Draft stok awal berhasil diperbarui',
-            new InventoryResource(
-                $this->service->updateOpening($stock, $r->validated())
-            )
-        );
-    }
-
-    public function deleteOpening(StokAwal $stock)
-    {
-        $this->service->deleteOpening($stock);
-
-        return ApiResponse::success(
-            'Draft stok awal berhasil dihapus'
-        );
-    }
-
-    public function postOpening(StokAwal $stock)
-    {
-        return ApiResponse::success(
-            'Stok awal berhasil diposting',
-            new InventoryResource(
-                $this->service->postOpening($stock)
-            )
         );
     }
 
@@ -808,12 +710,12 @@ class InventoryPurchasingController extends Controller
             ->groupBy('ps.id_permintaan', 'dps.id_produk')
             ->get()
             ->keyBy(
-                fn($row) => $row->id_permintaan . ':' . $row->id_produk
+                fn ($row) => $row->id_permintaan.':'.$row->id_produk
             );
 
         foreach ($requests as $request) {
             foreach ($request->details as $detail) {
-                $key = $request->id_permintaan . ':' . $detail->id_produk;
+                $key = $request->id_permintaan.':'.$detail->id_produk;
 
                 $ordered = (int) (
                     $totals->get($key)->jumlah_sudah_dipesan ?? 0

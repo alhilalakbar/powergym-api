@@ -7,9 +7,7 @@ use Illuminate\Http\JsonResponse;
 final class ApiResponse
 {
     /**
-     * @param mixed $data
-     * @param mixed $errors
-     * @param mixed $meta
+     * @param  mixed  $errors
      */
     public static function success(
         string $message,
@@ -26,11 +24,6 @@ final class ApiResponse
         ], $status);
     }
 
-    /**
-     * @param mixed $errors
-     * @param mixed $data
-     * @param mixed $meta
-     */
     public static function error(
         string $message,
         mixed $errors = null,

@@ -20,6 +20,7 @@ class CategorySeeder extends Seeder
                     'nama_kategori' => $name,
                     'status_kategori' => 'aktif',
                 ]);
+
                 continue;
             }
 

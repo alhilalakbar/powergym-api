@@ -3,7 +3,9 @@
 namespace App\Services;
 
 use App\Exceptions\PaymentConflictException;
-use App\Models\{Membership, PaketMembership, PembayaranMembership};
+use App\Models\Membership;
+use App\Models\PaketMembership;
+use App\Models\PembayaranMembership;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
@@ -19,6 +21,7 @@ class MembershipPaymentService
                 throw new PaymentConflictException('Paket membership tidak aktif.');
             }
             $today = CarbonImmutable::now('Asia/Jakarta')->toDateString();
+
             return Membership::create([
                 'id_member' => $memberId,
                 'id_paket_membership' => $package->id_paket_membership,
@@ -35,10 +38,13 @@ class MembershipPaymentService
     {
         return DB::transaction(function () use ($membership, $method, $userId): PembayaranMembership {
             $membership = Membership::whereKey($membership->getKey())->lockForUpdate()->firstOrFail();
-            if ($membership->pembayaran()->exists()) throw new PaymentConflictException('Membership sudah memiliki pembayaran.');
+            if ($membership->pembayaran()->exists()) {
+                throw new PaymentConflictException('Membership sudah memiliki pembayaran.');
+            }
             if ($membership->harga_paket_snapshot === null) {
                 throw new PaymentConflictException('Snapshot harga membership tidak tersedia.');
             }
+
             return PembayaranMembership::create(['id_membership' => $membership->id_membership, 'id_pengguna' => $userId, 'kode_pembayaran_membership' => $this->nextCode(), 'tanggal_pembayaran' => now('Asia/Jakarta'), 'jumlah_pembayaran' => $membership->harga_paket_snapshot, 'metode_pembayaran' => $method, 'status_pembayaran' => 'pending']);
         }, 5);
     }
@@ -50,17 +56,27 @@ class MembershipPaymentService
         try {
             $result = DB::transaction(function () use ($payment, $file, &$path, &$oldPath): PembayaranMembership {
                 $locked = PembayaranMembership::whereKey($payment->getKey())->lockForUpdate()->firstOrFail();
-                if ($locked->status_pembayaran !== 'pending') throw new PaymentConflictException('Pembayaran terminal tidak dapat diubah.');
-                if ($locked->metode_pembayaran !== 'qris') throw new PaymentConflictException('Bukti pembayaran hanya berlaku untuk QRIS.');
+                if ($locked->status_pembayaran !== 'pending') {
+                    throw new PaymentConflictException('Pembayaran terminal tidak dapat diubah.');
+                }
+                if ($locked->metode_pembayaran !== 'qris') {
+                    throw new PaymentConflictException('Bukti pembayaran hanya berlaku untuk QRIS.');
+                }
                 $oldPath = $locked->bukti_pembayaran;
                 $path = $file->store('bukti_pembayaran/pembayaran_membership', 'membership_payment_proofs');
                 $locked->update(['bukti_pembayaran' => $path]);
+
                 return $locked->fresh();
             });
-            if ($oldPath && $oldPath !== $path) $this->deleteProof($oldPath);
+            if ($oldPath && $oldPath !== $path) {
+                $this->deleteProof($oldPath);
+            }
+
             return $result;
         } catch (\Throwable $exception) {
-            if ($path) Storage::disk('membership_payment_proofs')->delete($path);
+            if ($path) {
+                Storage::disk('membership_payment_proofs')->delete($path);
+            }
             throw $exception;
         }
     }
@@ -69,6 +85,7 @@ class MembershipPaymentService
     {
         if (str_starts_with($path, 'bukti_pembayaran/pembayaran_membership/')) {
             Storage::disk('membership_payment_proofs')->delete($path);
+
             return;
         }
 
@@ -79,8 +96,12 @@ class MembershipPaymentService
     {
         return DB::transaction(function () use ($payment): PembayaranMembership {
             $payment = PembayaranMembership::whereKey($payment->getKey())->lockForUpdate()->firstOrFail();
-            if ($payment->status_pembayaran !== 'pending') throw new PaymentConflictException('Pembayaran sudah berstatus terminal.');
-            if ($payment->metode_pembayaran === 'qris' && ! $payment->bukti_pembayaran) throw new PaymentConflictException('Bukti pembayaran QRIS wajib tersedia.');
+            if ($payment->status_pembayaran !== 'pending') {
+                throw new PaymentConflictException('Pembayaran sudah berstatus terminal.');
+            }
+            if ($payment->metode_pembayaran === 'qris' && ! $payment->bukti_pembayaran) {
+                throw new PaymentConflictException('Bukti pembayaran QRIS wajib tersedia.');
+            }
             $membership = Membership::whereKey($payment->id_membership)->lockForUpdate()->firstOrFail();
             if ($membership->durasi_paket_snapshot === null) {
                 throw new PaymentConflictException('Snapshot durasi membership tidak tersedia.');
@@ -94,6 +115,7 @@ class MembershipPaymentService
                 'status_pembayaran' => 'berhasil',
                 'waktu_pembayaran_berhasil' => $payment->waktu_pembayaran_berhasil ?? $this->successfulPaymentTimestamp(),
             ]);
+
             return $payment->fresh()->load('membership');
         });
     }
@@ -102,8 +124,11 @@ class MembershipPaymentService
     {
         return DB::transaction(function () use ($payment): PembayaranMembership {
             $payment = PembayaranMembership::whereKey($payment->getKey())->lockForUpdate()->firstOrFail();
-            if ($payment->status_pembayaran !== 'pending') throw new PaymentConflictException('Pembayaran sudah berstatus terminal.');
+            if ($payment->status_pembayaran !== 'pending') {
+                throw new PaymentConflictException('Pembayaran sudah berstatus terminal.');
+            }
             $payment->update(['status_pembayaran' => 'dibatalkan']);
+
             return $payment->fresh();
         });
     }
@@ -115,7 +140,8 @@ class MembershipPaymentService
         $counter = DB::table('counter_kode')->where('jenis_kode', 'PAY')->where('tanggal_kode', $date)->lockForUpdate()->firstOrFail();
         $next = $counter->nilai_terakhir + 1;
         DB::table('counter_kode')->where('id_counter_kode', $counter->id_counter_kode)->update(['nilai_terakhir' => $next]);
-        return 'PAY-' . CarbonImmutable::parse($date)->format('Ymd') . '-' . str_pad((string) $next, 4, '0', STR_PAD_LEFT);
+
+        return 'PAY-'.CarbonImmutable::parse($date)->format('Ymd').'-'.str_pad((string) $next, 4, '0', STR_PAD_LEFT);
     }
 
     private function successfulPaymentTimestamp(): string

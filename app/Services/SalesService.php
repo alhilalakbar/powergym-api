@@ -3,7 +3,9 @@
 namespace App\Services;
 
 use App\Exceptions\PaymentConflictException;
-use App\Models\{DetailPenjualan, Penjualan, Produk};
+use App\Models\DetailPenjualan;
+use App\Models\Penjualan;
+use App\Models\Produk;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
@@ -53,6 +55,7 @@ class SalesService
             }
 
             $sale->update(['total_harga' => $this->fromCents($totalCents)]);
+
             return $sale->fresh()->load(['details.produk', 'pengguna']);
         }, 5);
     }
@@ -73,11 +76,13 @@ class SalesService
                 $oldPath = $locked->bukti_pembayaran;
                 $path = $file->store('bukti_pembayaran/transaksi_penjualan', 'sales_payment_proofs');
                 $locked->update(['bukti_pembayaran' => $path]);
+
                 return $locked->fresh()->load(['details.produk', 'pengguna']);
             });
             if ($oldPath && $oldPath !== $path) {
                 $this->deleteProof($oldPath);
             }
+
             return $result;
         } catch (\Throwable $exception) {
             if ($path) {
@@ -91,6 +96,7 @@ class SalesService
     {
         if (str_starts_with($path, 'bukti_pembayaran/transaksi_penjualan/')) {
             Storage::disk('sales_payment_proofs')->delete($path);
+
             return;
         }
 
@@ -112,13 +118,16 @@ class SalesService
                 ->lockForUpdate()->get();
             foreach ($details as $detail) {
                 $consumed = $this->inventory->consume($detail->id_produk, (int) $detail->jumlah);
-                $detail->update(['hpp_satuan' => number_format((float) $consumed['hpp_satuan'], 2, '.', '')]);
+                if ($consumed['hpp_complete']) {
+                    $detail->update(['hpp_satuan' => number_format((float) $consumed['hpp_satuan'], 2, '.', '')]);
+                }
             }
 
             $sale->update([
                 'status_pembayaran' => 'berhasil',
                 'waktu_pembayaran_berhasil' => $sale->waktu_pembayaran_berhasil ?? $this->successfulPaymentTimestamp(),
             ]);
+
             return $sale->fresh()->load(['details.produk', 'pengguna']);
         }, 5);
     }
@@ -131,6 +140,7 @@ class SalesService
                 throw new PaymentConflictException('Transaksi sudah berstatus terminal.');
             }
             $sale->update(['status_pembayaran' => 'dibatalkan']);
+
             return $sale->fresh()->load(['details.produk', 'pengguna']);
         });
     }
@@ -142,12 +152,14 @@ class SalesService
         $counter = DB::table('counter_kode')->where(['jenis_kode' => 'SLS', 'tanggal_kode' => $date])->lockForUpdate()->firstOrFail();
         $next = $counter->nilai_terakhir + 1;
         DB::table('counter_kode')->where('id_counter_kode', $counter->id_counter_kode)->update(['nilai_terakhir' => $next]);
+
         return 'SLS-'.CarbonImmutable::parse($date)->format('Ymd').'-'.str_pad((string) $next, 4, '0', STR_PAD_LEFT);
     }
 
     private function toCents(string $value): int
     {
         [$whole, $fraction] = array_pad(explode('.', $value, 2), 2, '0');
+
         return ((int) $whole * 100) + (int) str_pad(substr($fraction, 0, 2), 2, '0');
     }
 

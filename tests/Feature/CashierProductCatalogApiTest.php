@@ -2,7 +2,9 @@
 
 namespace Tests\Feature;
 
-use App\Models\{KategoriProduk, Pengguna, Produk};
+use App\Models\KategoriProduk;
+use App\Models\Pengguna;
+use App\Models\Produk;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Tests\TestCase;
 
@@ -20,7 +22,7 @@ class CashierProductCatalogApiTest extends TestCase
                 'success', 'message', 'data', 'errors', 'meta',
                 'data' => [[
                     'id_produk', 'id_kategori_produk', 'kode_produk', 'nama_produk',
-                    'harga', 'stok', 'stok_minimum', 'status_produk',
+                    'harga', 'stok', 'stok_minimum', 'stok_maksimum', 'status_produk',
                     'kategori' => ['id_kategori_produk', 'nama_kategori'],
                 ]],
                 'meta' => ['current_page', 'per_page', 'total', 'last_page'],
@@ -46,6 +48,7 @@ class CashierProductCatalogApiTest extends TestCase
             'harga' => 12345,
             'stok' => 0,
             'stok_minimum' => 1,
+            'stok_maksimum' => 100,
             'status_produk' => 'aktif',
         ]);
         $inactive = Produk::create([
@@ -55,6 +58,7 @@ class CashierProductCatalogApiTest extends TestCase
             'harga' => 999,
             'stok' => 20,
             'stok_minimum' => 1,
+            'stok_maksimum' => 100,
             'status_produk' => 'nonaktif',
         ]);
 

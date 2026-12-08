@@ -5,7 +5,8 @@ namespace App\Http\Controllers\Api\V1;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\V1\MemberStatusRequest;
 use App\Http\Resources\MemberStatusResource;
-use App\Models\{Member, RfidCard};
+use App\Models\Member;
+use App\Models\RfidCard;
 use App\Support\ApiResponse;
 use Carbon\CarbonImmutable;
 
@@ -38,13 +39,16 @@ class MemberStatusController extends Controller
             ? RfidCard::where('uuid_kartu', $request->string('uuid_kartu'))->first()
             : $member->rfidCards()->where('status_kartu', 'aktif')->latest('id_rfid_cards')->first();
 
-        $payload = new class($member, $membership, $lastMembership, $lastPayment, $card, $today) {
+        $payload = new class($member, $membership, $lastMembership, $lastPayment, $card, $today)
+        {
             public function __construct(public $member, public $membership, public $lastMembership, public $lastPayment, public $card, string $today)
             {
                 $this->remainingDays = $membership === null ? null : CarbonImmutable::parse($today)->diffInDays(CarbonImmutable::parse($membership->tanggal_berakhir), false);
                 $this->membershipStatus = $membership === null ? 'belum_berlangganan' : 'aktif';
             }
-            public int|null $remainingDays;
+
+            public ?int $remainingDays;
+
             public string $membershipStatus;
         };
 

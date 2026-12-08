@@ -6,11 +6,16 @@ use Illuminate\Foundation\Http\FormRequest;
 
 class ReportExportRequest extends FormRequest
 {
-    public function authorize(): bool { return true; }
+    public function authorize(): bool
+    {
+        return true;
+    }
+
     protected function prepareForValidation(): void
     {
         $this->merge(['format' => $this->route('format')]);
     }
+
     public function rules(): array
     {
         return [

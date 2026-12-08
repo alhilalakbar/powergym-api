@@ -5,7 +5,8 @@ use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
-return new class extends Migration {
+return new class extends Migration
+{
     public function up(): void
     {
         Schema::create('pembelian_stok', function (Blueprint $table): void {
@@ -41,7 +42,11 @@ return new class extends Migration {
             $table->foreign('id_pelunas', 'fk_pembelian_stok_pelunas')->references('id_pengguna')->on('pengguna')->cascadeOnUpdate()->restrictOnDelete();
             $table->foreign('id_pembatal', 'fk_pembelian_stok_pembatal')->references('id_pengguna')->on('pengguna')->cascadeOnUpdate()->restrictOnDelete();
         });
-        DB::statement("ALTER TABLE `pembelian_stok` ADD CONSTRAINT `chk_pembelian_stok_total` CHECK (total_harga >= 0);");
+        DB::statement('ALTER TABLE `pembelian_stok` ADD CONSTRAINT `chk_pembelian_stok_total` CHECK (total_harga >= 0);');
     }
-    public function down(): void { Schema::dropIfExists('pembelian_stok'); }
+
+    public function down(): void
+    {
+        Schema::dropIfExists('pembelian_stok');
+    }
 };

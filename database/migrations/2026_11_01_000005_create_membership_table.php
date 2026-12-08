@@ -5,7 +5,8 @@ use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
-return new class extends Migration {
+return new class extends Migration
+{
     public function up(): void
     {
         Schema::create('membership', function (Blueprint $table): void {
@@ -24,7 +25,11 @@ return new class extends Migration {
             $table->foreign('id_member', 'fk_membership_member')->references('id_member')->on('members')->cascadeOnUpdate()->restrictOnDelete();
             $table->foreign('id_paket_membership', 'fk_membership_paket')->references('id_paket_membership')->on('paket_membership')->cascadeOnUpdate()->restrictOnDelete();
         });
-        DB::statement("ALTER TABLE `membership` ADD CONSTRAINT `chk_membership_periode` CHECK (tanggal_berakhir >= tanggal_mulai);");
+        DB::statement('ALTER TABLE `membership` ADD CONSTRAINT `chk_membership_periode` CHECK (tanggal_berakhir >= tanggal_mulai);');
     }
-    public function down(): void { Schema::dropIfExists('membership'); }
+
+    public function down(): void
+    {
+        Schema::dropIfExists('membership');
+    }
 };

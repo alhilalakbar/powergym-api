@@ -7,7 +7,10 @@ use Illuminate\Validation\Validator;
 
 class ReportProductRequest extends FormRequest
 {
-    public function authorize(): bool { return true; }
+    public function authorize(): bool
+    {
+        return true;
+    }
 
     public function rules(): array
     {
@@ -23,8 +26,11 @@ class ReportProductRequest extends FormRequest
     public function withValidator(Validator $validator): void
     {
         $validator->after(function (Validator $validator): void {
-            if ($this->filled('start') xor $this->filled('end')) $validator->errors()->add('period', 'start dan end harus diisi bersama.');
-            elseif ($this->filled('start') && $this->input('start') > $this->input('end')) $validator->errors()->add('start', 'start tidak boleh melebihi end.');
+            if ($this->filled('start') xor $this->filled('end')) {
+                $validator->errors()->add('period', 'start dan end harus diisi bersama.');
+            } elseif ($this->filled('start') && $this->input('start') > $this->input('end')) {
+                $validator->errors()->add('start', 'start tidak boleh melebihi end.');
+            }
         });
     }
 }

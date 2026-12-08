@@ -2,7 +2,11 @@
 
 namespace Tests\Feature;
 
-use App\Models\{Member, MemberCheckin, Pengguna, RfidCard};
+use App\Exports\ModuleReportExcelExport;
+use App\Models\Member;
+use App\Models\MemberCheckin;
+use App\Models\Pengguna;
+use App\Models\RfidCard;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Maatwebsite\Excel\Facades\Excel;
 use PhpOffice\PhpSpreadsheet\IOFactory;
@@ -84,9 +88,9 @@ class ReportModulesApiTest extends TestCase
                 ->get('/api/v1/reports/'.$module.'/export/xlsx');
             $response->assertOk()->assertHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
             $raw = Excel::raw(match ($module) {
-                'membership' => new \App\Exports\ModuleReportExcelExport('Membership', [], []),
-                'checkins' => new \App\Exports\ModuleReportExcelExport('Check-in Member', [], []),
-                default => new \App\Exports\ModuleReportExcelExport('Persediaan', [], []),
+                'membership' => new ModuleReportExcelExport('Membership', [], []),
+                'checkins' => new ModuleReportExcelExport('Check-in Member', [], []),
+                default => new ModuleReportExcelExport('Persediaan', [], []),
             }, \Maatwebsite\Excel\Excel::XLSX);
             $path = tempnam(sys_get_temp_dir(), 'module-report-').'.xlsx';
             file_put_contents($path, $raw);

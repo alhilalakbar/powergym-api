@@ -45,6 +45,7 @@ class ReportingService
                 ? $this->money($productRevenue - $hpp['total'])
                 : null,
             'hpp_complete' => $hpp['complete'],
+            'hpp_status' => $hpp['complete'] ? 'lengkap' : 'tidak_lengkap',
             'successful_sales_with_null_hpp' => $hpp['incomplete_sales'],
             'transaction_counts' => $this->transactionCounts($from, $to),
             'members_with_payment' => $memberships->pluck('member_id')->unique()->count(),
@@ -87,6 +88,7 @@ class ReportingService
                 'total_revenue' => $this->money($product + $membership + $visit),
             ];
         }
+
         return $result;
     }
 
@@ -121,6 +123,7 @@ class ReportingService
             $revenue = $items->sum(fn ($row) => (float) $row->subtotal);
             $hasNull = $items->contains(fn ($row) => $row->hpp_satuan === null);
             $hpp = $items->sum(fn ($row) => $row->hpp_satuan === null ? 0 : (float) $row->quantity * (float) $row->hpp_satuan);
+
             return [
                 'id_produk' => $product->id_produk,
                 'kode_produk' => $product->kode_produk,
@@ -136,6 +139,7 @@ class ReportingService
         if ($page !== null) {
             $total = $result->count();
             $items = $result->forPage($page, $perPage)->values()->all();
+
             return new \Illuminate\Pagination\LengthAwarePaginator(
                 $items,
                 $total,
@@ -163,9 +167,11 @@ class ReportingService
             $total = $rows->flatten(1)->sum('amount');
             $result[$category] = $rows->map(function (Collection $items) use ($total): array {
                 $amount = $items->sum('amount');
+
                 return ['method' => $items->first()->method, 'successful_transactions' => $items->count(), 'amount' => $this->money($amount), 'percentage' => $total == 0 ? null : round($amount / $total * 100, 2)];
             })->values()->all();
         }
+
         return $result;
     }
 
@@ -173,7 +179,10 @@ class ReportingService
     {
         $query = match ($category) {
             'product', 'sales', 'penjualan' => DB::table('penjualan as s')->select('s.id_penjualan as id', 's.kode_penjualan as code', 's.total_harga as amount', 's.metode_pembayaran as method', 's.status_pembayaran as status', 's.waktu_pembayaran_berhasil as paid_at')->when(isset($filters['search']), fn ($q) => $q->where('s.kode_penjualan', 'like', '%'.$filters['search'].'%')),
-            'membership', 'pembayaran_membership' => DB::table('pembayaran_membership as p')->join('membership as m', 'm.id_membership', '=', 'p.id_membership')->join('members as member', 'member.id_member', '=', 'm.id_member')->select('p.id_pembayaran_membership as id', 'p.kode_pembayaran_membership as code', 'p.jumlah_pembayaran as amount', 'p.metode_pembayaran as method', 'p.status_pembayaran as status', 'p.waktu_pembayaran_berhasil as paid_at', 'member.kode_member', 'member.nama_member')->when(isset($filters['search']), fn ($q) => $q->where(function ($search) use ($filters) { $term = '%'.$filters['search'].'%'; $search->where('p.kode_pembayaran_membership', 'like', $term)->orWhere('member.kode_member', 'like', $term)->orWhere('member.nama_member', 'like', $term); })),
+            'membership', 'pembayaran_membership' => DB::table('pembayaran_membership as p')->join('membership as m', 'm.id_membership', '=', 'p.id_membership')->join('members as member', 'member.id_member', '=', 'm.id_member')->select('p.id_pembayaran_membership as id', 'p.kode_pembayaran_membership as code', 'p.jumlah_pembayaran as amount', 'p.metode_pembayaran as method', 'p.status_pembayaran as status', 'p.waktu_pembayaran_berhasil as paid_at', 'member.kode_member', 'member.nama_member')->when(isset($filters['search']), fn ($q) => $q->where(function ($search) use ($filters) {
+                $term = '%'.$filters['search'].'%';
+                $search->where('p.kode_pembayaran_membership', 'like', $term)->orWhere('member.kode_member', 'like', $term)->orWhere('member.nama_member', 'like', $term);
+            })),
             'visit', 'visits' => DB::table('visits as v')->select('v.id_visit as id', 'v.kode_visit as code', 'v.biaya_masuk as amount', 'v.metode_pembayaran as method', 'v.status_pembayaran as status', 'v.waktu_pembayaran_berhasil as paid_at')->when(isset($filters['search']), fn ($q) => $q->where('v.kode_visit', 'like', '%'.$filters['search'].'%')),
             default => throw new InvalidArgumentException('Kategori transaksi tidak valid.'),
         };
@@ -195,6 +204,7 @@ class ReportingService
             };
             $query->where($statusColumn, $filters['status']);
         }
+
         return $query->orderByRaw('paid_at IS NULL')->orderByDesc('paid_at')->orderByDesc('id')->paginate($this->perPage($filters['per_page'] ?? 20));
     }
 
@@ -203,24 +213,39 @@ class ReportingService
     {
         $sections = $sections === [] ? ['summary', 'trend', 'comparison', 'products', 'payment_methods', 'transactions'] : $sections;
         $data = ['period' => ['start' => $start, 'end' => $end, 'timezone' => self::TIMEZONE], 'category' => $category];
-        if (in_array('summary', $sections, true)) $data['summary'] = $this->summary($start, $end);
-        if ($start !== null && $end !== null && in_array('trend', $sections, true)) $data['trend'] = $this->revenueTrend('custom', $start, $end);
-        if ($start !== null && $end !== null && in_array('comparison', $sections, true)) $data['comparison'] = $this->comparison('custom', $start, $end);
-        if (in_array('products', $sections, true)) $data['products'] = in_array($category, ['all', 'sales'], true) ? $this->productAnalysis($start, $end, 'all') : [];
+        if (in_array('summary', $sections, true)) {
+            $data['summary'] = $this->summary($start, $end);
+        }
+        if ($start !== null && $end !== null && in_array('trend', $sections, true)) {
+            $data['trend'] = $this->revenueTrend('custom', $start, $end);
+        }
+        if ($start !== null && $end !== null && in_array('comparison', $sections, true)) {
+            $data['comparison'] = $this->comparison('custom', $start, $end);
+        }
+        if (in_array('products', $sections, true)) {
+            $data['products'] = in_array($category, ['all', 'sales'], true) ? $this->productAnalysis($start, $end, 'all') : [];
+        }
         if (in_array('payment_methods', $sections, true)) {
             $methods = $this->paymentMethodAnalysis($start, $end);
             $data['payment_methods'] = $category === 'all' ? $methods : [$category === 'sales' ? 'product' : ($category === 'membership' ? 'membership' : 'visit') => $methods[$category === 'sales' ? 'product' : ($category === 'membership' ? 'membership' : 'visit')]];
         }
         if ($category !== 'all' && isset($data['summary'])) {
             $keep = $category === 'sales' ? 'product' : ($category === 'membership' ? 'membership' : 'visit');
-            foreach (['product', 'membership', 'visit'] as $key) if ($key !== $keep) $data['summary'][$key.'_revenue'] = '0.00';
+            foreach (['product', 'membership', 'visit'] as $key) {
+                if ($key !== $keep) {
+                    $data['summary'][$key.'_revenue'] = '0.00';
+                }
+            }
             $data['summary']['total_revenue'] = $data['summary'][$keep.'_revenue'];
         }
         if (in_array('transactions', $sections, true)) {
             $categories = $category === 'all' ? ['sales', 'membership', 'visits'] : [$category];
             $data['transactions'] = [];
-            foreach ($categories as $transactionCategory) $data['transactions'][$transactionCategory] = $this->exportTransactions($transactionCategory, $start, $end);
+            foreach ($categories as $transactionCategory) {
+                $data['transactions'][$transactionCategory] = $this->exportTransactions($transactionCategory, $start, $end);
+            }
         }
+
         return $data;
     }
 
@@ -237,13 +262,29 @@ class ReportingService
             $rows = [...$rows, ...$paginator->items()];
             $filters['page']++;
         } while ($filters['page'] <= $paginator->lastPage());
+
         return $rows;
     }
 
-    private function successfulSales(?string $from, ?string $to): Builder { return DB::table('penjualan')->where('status_pembayaran', self::SUCCESS)->whereNotNull('waktu_pembayaran_berhasil')->when($from, fn ($q) => $q->whereBetween('waktu_pembayaran_berhasil', [$from, $to]))->selectRaw('id_penjualan, total_harga as amount, metode_pembayaran as method, waktu_pembayaran_berhasil as paid_at'); }
-    private function successfulMemberships(?string $from, ?string $to): Builder { return DB::table('pembayaran_membership as p')->join('membership as m', 'm.id_membership', '=', 'p.id_membership')->where('p.status_pembayaran', self::SUCCESS)->whereNotNull('p.waktu_pembayaran_berhasil')->when($from, fn ($q) => $q->whereBetween('p.waktu_pembayaran_berhasil', [$from, $to]))->selectRaw('p.id_pembayaran_membership, p.id_membership as membership_id, m.id_member as member_id, p.jumlah_pembayaran as amount, p.metode_pembayaran as method, p.waktu_pembayaran_berhasil as paid_at'); }
-    private function successfulVisits(?string $from, ?string $to): Builder { return DB::table('visits')->where('status_pembayaran', self::SUCCESS)->whereNotNull('waktu_pembayaran_berhasil')->when($from, fn ($q) => $q->whereBetween('waktu_pembayaran_berhasil', [$from, $to]))->selectRaw('id_visit, biaya_masuk as amount, metode_pembayaran as method, waktu_pembayaran_berhasil as paid_at'); }
-    private function saleCostRows(?string $from, ?string $to): Builder { return DB::table('detail_penjualan as d')->join('penjualan as s', 's.id_penjualan', '=', 'd.id_penjualan')->where('s.status_pembayaran', self::SUCCESS)->whereNotNull('s.waktu_pembayaran_berhasil')->when($from, fn ($q) => $q->whereBetween('s.waktu_pembayaran_berhasil', [$from, $to]))->select('d.id_produk as product_id', 'd.jumlah as quantity', 'd.subtotal', 'd.hpp_satuan', 's.id_penjualan'); }
+    private function successfulSales(?string $from, ?string $to): Builder
+    {
+        return DB::table('penjualan')->where('status_pembayaran', self::SUCCESS)->whereNotNull('waktu_pembayaran_berhasil')->when($from, fn ($q) => $q->whereBetween('waktu_pembayaran_berhasil', [$from, $to]))->selectRaw('id_penjualan, total_harga as amount, metode_pembayaran as method, waktu_pembayaran_berhasil as paid_at');
+    }
+
+    private function successfulMemberships(?string $from, ?string $to): Builder
+    {
+        return DB::table('pembayaran_membership as p')->join('membership as m', 'm.id_membership', '=', 'p.id_membership')->where('p.status_pembayaran', self::SUCCESS)->whereNotNull('p.waktu_pembayaran_berhasil')->when($from, fn ($q) => $q->whereBetween('p.waktu_pembayaran_berhasil', [$from, $to]))->selectRaw('p.id_pembayaran_membership, p.id_membership as membership_id, m.id_member as member_id, p.jumlah_pembayaran as amount, p.metode_pembayaran as method, p.waktu_pembayaran_berhasil as paid_at');
+    }
+
+    private function successfulVisits(?string $from, ?string $to): Builder
+    {
+        return DB::table('visits')->where('status_pembayaran', self::SUCCESS)->whereNotNull('waktu_pembayaran_berhasil')->when($from, fn ($q) => $q->whereBetween('waktu_pembayaran_berhasil', [$from, $to]))->selectRaw('id_visit, biaya_masuk as amount, metode_pembayaran as method, waktu_pembayaran_berhasil as paid_at');
+    }
+
+    private function saleCostRows(?string $from, ?string $to): Builder
+    {
+        return DB::table('detail_penjualan as d')->join('penjualan as s', 's.id_penjualan', '=', 'd.id_penjualan')->where('s.status_pembayaran', self::SUCCESS)->whereNotNull('s.waktu_pembayaran_berhasil')->when($from, fn ($q) => $q->whereBetween('s.waktu_pembayaran_berhasil', [$from, $to]))->select('d.id_produk as product_id', 'd.jumlah as quantity', 'd.subtotal', 'd.hpp_satuan', 's.id_penjualan');
+    }
 
     private function transactionCounts(?string $from, ?string $to): array
     {
@@ -251,30 +292,48 @@ class ReportingService
         foreach (['penjualan', 'pembayaran_membership', 'visits'] as $table) {
             $result[$table] = DB::table($table)->when($from, fn ($q) => $q->whereBetween('waktu_pembayaran_berhasil', [$from, $to]))->select('status_pembayaran')->get()->countBy('status_pembayaran')->all();
         }
+
         return $result;
     }
 
     private function costSummary(Collection $rows): array
     {
         $incomplete = $rows->whereNull('hpp_satuan')->pluck('id_penjualan')->unique()->values();
+
         return ['total' => $rows->sum(fn ($row) => $row->hpp_satuan === null ? 0 : (float) $row->quantity * (float) $row->hpp_satuan), 'complete' => $incomplete->isEmpty(), 'incomplete_sales' => $incomplete->all()];
     }
 
     private function bounds(?string $start, ?string $end, bool $required = false): array
     {
-        if (! $start && ! $end && ! $required) return [null, null];
+        if (! $start && ! $end && ! $required) {
+            return [null, null];
+        }
         [$from, $to, $startDate, $endDate] = $this->boundsWithDates($start, $end);
+
         return $required ? [$from, $to, $startDate, $endDate] : [$from, $to];
     }
 
-    private function dateRange(string $start, string $end): array { [, , $startDate, $endDate] = $this->boundsWithDates($start, $end); return [$startDate, $endDate]; }
+    private function dateRange(string $start, string $end): array
+    {
+        [, , $startDate, $endDate] = $this->boundsWithDates($start, $end);
+
+        return [$startDate, $endDate];
+    }
+
     private function boundsWithDates(?string $start, ?string $end): array
     {
-        if (! $start || ! $end) throw new InvalidArgumentException('Tanggal awal dan akhir wajib diisi bersama.');
-        $startDate = $this->parseDate($start)->startOfDay(); $endDate = $this->parseDate($end)->startOfDay();
-        if ($startDate->greaterThan($endDate)) throw new InvalidArgumentException('Tanggal awal tidak boleh melebihi tanggal akhir.');
+        if (! $start || ! $end) {
+            throw new InvalidArgumentException('Tanggal awal dan akhir wajib diisi bersama.');
+        }
+        $startDate = $this->parseDate($start)->startOfDay();
+        $endDate = $this->parseDate($end)->startOfDay();
+        if ($startDate->greaterThan($endDate)) {
+            throw new InvalidArgumentException('Tanggal awal tidak boleh melebihi tanggal akhir.');
+        }
+
         return [$startDate->format('Y-m-d H:i:s'), $endDate->endOfDay()->format('Y-m-d H:i:s'), $startDate, $endDate];
     }
+
     private function parseDate(string $value): CarbonImmutable
     {
         try {
@@ -283,11 +342,13 @@ class ReportingService
             if ($date === false || ($errors !== false && ($errors['warning_count'] || $errors['error_count'])) || $date->format('Y-m-d') !== $value) {
                 throw new InvalidArgumentException('Format tanggal harus YYYY-MM-DD.');
             }
+
             return $date;
         } catch (\Throwable) {
             throw new InvalidArgumentException('Format tanggal harus YYYY-MM-DD.');
         }
     }
+
     private function previousRange(string $period, CarbonImmutable $start, CarbonImmutable $end): array
     {
         return match ($period) {
@@ -298,8 +359,30 @@ class ReportingService
             default => throw new InvalidArgumentException('Periode perbandingan tidak valid.'),
         };
     }
-    private function trendRow(string $paidAt, mixed $amount, string $category): array { return ['paid_at' => $paidAt, 'amount' => (float) $amount, 'category' => $category]; }
-    private function bucket(string $value, string $unit): string { $date = CarbonImmutable::parse($value, self::TIMEZONE); return match ($unit) { 'hour' => $date->format('Y-m-d H:00:00'), 'day' => $date->format('Y-m-d'), 'month' => $date->format('Y-m'), 'week' => $date->startOfWeek()->format('Y-m-d'), default => throw new InvalidArgumentException('Unit tren tidak valid.') }; }
-    private function money(float|int $value): string { return number_format((float) $value, 2, '.', ''); }
-    private function perPage(mixed $value): int { $value = (int) $value; return in_array($value, [10, 20, 50, 100], true) ? $value : 20; }
+
+    private function trendRow(string $paidAt, mixed $amount, string $category): array
+    {
+        return ['paid_at' => $paidAt, 'amount' => (float) $amount, 'category' => $category];
+    }
+
+    private function bucket(string $value, string $unit): string
+    {
+        $date = CarbonImmutable::parse($value, self::TIMEZONE);
+
+        return match ($unit) {
+            'hour' => $date->format('Y-m-d H:00:00'), 'day' => $date->format('Y-m-d'), 'month' => $date->format('Y-m'), 'week' => $date->startOfWeek()->format('Y-m-d'), default => throw new InvalidArgumentException('Unit tren tidak valid.')
+        };
+    }
+
+    private function money(float|int $value): string
+    {
+        return number_format((float) $value, 2, '.', '');
+    }
+
+    private function perPage(mixed $value): int
+    {
+        $value = (int) $value;
+
+        return in_array($value, [10, 20, 50, 100], true) ? $value : 20;
+    }
 }

@@ -24,6 +24,7 @@ class FcmDeviceTokenController extends Controller
             'last_seen_at' => now(),
             'revoked_at' => null,
         ])->save();
+
         return ApiResponse::success('Token FCM berhasil didaftarkan', null);
     }
 
@@ -33,6 +34,7 @@ class FcmDeviceTokenController extends Controller
         FcmDeviceToken::where('id_pengguna', $request->user()->id_pengguna)
             ->where('token', $request->string('token')->toString())
             ->update(['revoked_at' => now()]);
+
         return ApiResponse::success('Token FCM berhasil dicabut', null);
     }
 }

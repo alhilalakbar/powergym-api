@@ -4,7 +4,8 @@ use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
 
-return new class extends Migration {
+return new class extends Migration
+{
     public function up(): void
     {
         Schema::create('rfid_cards', function (Blueprint $table): void {
@@ -21,5 +22,9 @@ return new class extends Migration {
             $table->foreign('id_member', 'fk_rfid_member')->references('id_member')->on('members')->cascadeOnUpdate()->restrictOnDelete();
         });
     }
-    public function down(): void { Schema::dropIfExists('rfid_cards'); }
+
+    public function down(): void
+    {
+        Schema::dropIfExists('rfid_cards');
+    }
 };

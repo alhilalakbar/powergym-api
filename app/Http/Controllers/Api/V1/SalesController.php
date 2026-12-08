@@ -3,7 +3,8 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
-use App\Http\Requests\Api\V1\{StoreSaleProofRequest, StoreSaleRequest};
+use App\Http\Requests\Api\V1\StoreSaleProofRequest;
+use App\Http\Requests\Api\V1\StoreSaleRequest;
 use App\Http\Resources\SaleResource;
 use App\Models\Penjualan;
 use App\Services\SalesService;
@@ -26,9 +27,12 @@ class SalesController extends Controller
             $query->whereRaw("kode_penjualan LIKE ? ESCAPE '\\\\'", ['%'.$search.'%']);
         }
         foreach (['status_pembayaran', 'metode_pembayaran'] as $field) {
-            if ($request->filled($field)) $query->where($field, $request->input($field));
+            if ($request->filled($field)) {
+                $query->where($field, $request->input($field));
+            }
         }
         $paginator = $query->paginate(min(max((int) $request->input('per_page', 20), 1), 100))->withQueryString();
+
         return ApiResponse::success('Daftar penjualan berhasil diambil', SaleResource::collection($paginator->items()), [
             'current_page' => $paginator->currentPage(), 'per_page' => $paginator->perPage(),
             'total' => $paginator->total(), 'last_page' => $paginator->lastPage(),

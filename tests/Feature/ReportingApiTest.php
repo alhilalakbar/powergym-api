@@ -2,7 +2,8 @@
 
 namespace Tests\Feature;
 
-use App\Models\{Pengguna, Visit};
+use App\Models\Pengguna;
+use App\Models\Visit;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Tests\TestCase;
 

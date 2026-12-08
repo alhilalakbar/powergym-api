@@ -2,7 +2,9 @@
 
 namespace App\Http\Resources;
 
-use App\Models\{PembelianStok, PenerimaanPembelian, PermintaanPembelian, StokAwal};
+use App\Models\PembelianStok;
+use App\Models\PenerimaanPembelian;
+use App\Models\PermintaanPembelian;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -46,7 +48,7 @@ class InventoryResource extends JsonResource
                 'details' => $this->details->map(fn ($detail) => [
                     'id_detail_pembelian_stok' => $detail->id_detail_pembelian_stok,
                     'id_produk' => $detail->id_produk,
-                    'produk' => $detail->produk?->only(['id_produk', 'id_kategori_produk', 'kode_produk', 'nama_produk', 'harga', 'stok', 'stok_minimum', 'status_produk']),
+                    'produk' => $detail->produk?->only(['id_produk', 'id_kategori_produk', 'kode_produk', 'nama_produk', 'harga', 'stok', 'stok_minimum', 'stok_maksimum', 'status_produk']),
                     'jumlah' => $detail->jumlah,
                     'harga_beli_satuan' => $detail->harga_beli_satuan,
                     'subtotal' => $detail->subtotal,
@@ -69,22 +71,9 @@ class InventoryResource extends JsonResource
             ];
         }
 
-        if ($this->resource instanceof StokAwal) {
-            $this->resource->loadMissing(['details.produk', 'pengguna']);
-            $details = $this->resource->details->map(fn ($d) => [
-                'id_detail_stok_awal' => $d->id_detail_stok_awal,
-                'id_produk' => $d->id_produk,
-                'produk' => $d->produk?->only(['id_produk', 'id_kategori_produk', 'kode_produk', 'nama_produk', 'harga', 'stok', 'stok_minimum', 'status_produk']),
-                'jumlah' => $d->jumlah,
-                'harga_perolehan_satuan' => $d->harga_perolehan_satuan,
-                'subtotal' => $d->subtotal,
-                'qty_tersisa' => $d->qty_tersisa,
-            ])->values();
-            return ['id_stok_awal'=>$this->id_stok_awal,'kode_stok_awal'=>$this->kode_stok_awal,'id_pengguna'=>$this->id_pengguna,'pengguna'=>$this->pengguna?->only(['id_pengguna','nama_lengkap','username']),'tanggal_pencatatan'=>$this->tanggal_pencatatan,'catatan'=>$this->catatan,'status_stok_awal'=>$this->status_stok_awal,'total_nilai'=>$details->sum(fn($d)=>(float)$d['subtotal']),'details'=>$details->all()];
-        }
-
         if ($this->resource instanceof PenerimaanPembelian) {
             $this->resource->loadMissing(['purchase.supplier', 'details.purchaseDetail.produk']);
+
             return [
                 'id_penerimaan' => $this->id_penerimaan,
                 'kode_penerimaan' => $this->kode_penerimaan,
@@ -94,8 +83,8 @@ class InventoryResource extends JsonResource
                     'kode_pembelian' => $this->purchase->kode_pembelian,
                     'supplier' => $this->purchase->supplier?->only(['id_supplier_produk', 'kode_supplier_produk', 'nama_supplier']),
                 ] : null,
-                 'id_penerima' => $this->id_penerima,
-                 'penerima' => $this->penerima ? ['id_pengguna' => $this->penerima->id_pengguna, 'nama_penerima' => $this->penerima->nama_lengkap] : null,
+                'id_penerima' => $this->id_penerima,
+                'penerima' => $this->penerima ? ['id_pengguna' => $this->penerima->id_pengguna, 'nama_penerima' => $this->penerima->nama_lengkap] : null,
                 'tanggal_penerimaan' => $this->tanggal_penerimaan,
                 'catatan' => $this->catatan,
                 'details' => $this->details->map(fn ($detail) => [
@@ -108,9 +97,10 @@ class InventoryResource extends JsonResource
             ];
         }
 
-         if ($this->resource instanceof PermintaanPembelian) {
-            $this->resource->loadMissing(['details.produk','pengaju','penyetuju']);
-             return ['id_permintaan'=>$this->id_permintaan,'kode_permintaan'=>$this->kode_permintaan,'id_pengaju'=>$this->id_pengaju,'pengaju'=>$this->pengaju?->only(['id_pengguna','nama_lengkap','username']),'id_penyetuju'=>$this->id_penyetuju,'penyetuju'=>$this->penyetuju?->only(['id_pengguna','nama_lengkap','username']),'tanggal_permintaan'=>$this->tanggal_permintaan,'tanggal_persetujuan'=>$this->tanggal_persetujuan,'status_permintaan'=>$this->status_permintaan,'alasan'=>$this->alasan,'catatan'=>$this->catatan,'catatan_persetujuan'=>$this->catatan_persetujuan,'details'=>$this->details->map(fn($d)=>['id_detail_permintaan'=>$d->id_detail_permintaan,'id_permintaan'=>$d->id_permintaan,'id_produk'=>$d->id_produk,'produk'=>$d->produk?->only(['id_produk','id_kategori_produk','kode_produk','nama_produk','harga','stok','stok_minimum','status_produk']),'jumlah_diminta'=>$d->jumlah_diminta,'jumlah_disetujui'=>$d->jumlah_disetujui,'jumlah_sudah_dipesan'=>(int)($d->jumlah_sudah_dipesan ?? 0),'jumlah_tersisa'=>(int)($d->jumlah_tersisa ?? max(0,(int)($d->jumlah_disetujui ?? 0))),'catatan'=>$d->catatan])->values()->all()];
+        if ($this->resource instanceof PermintaanPembelian) {
+            $this->resource->loadMissing(['details.produk', 'pengaju', 'penyetuju']);
+
+            return ['id_permintaan' => $this->id_permintaan, 'kode_permintaan' => $this->kode_permintaan, 'id_pengaju' => $this->id_pengaju, 'pengaju' => $this->pengaju?->only(['id_pengguna', 'nama_lengkap', 'username']), 'id_penyetuju' => $this->id_penyetuju, 'penyetuju' => $this->penyetuju?->only(['id_pengguna', 'nama_lengkap', 'username']), 'tanggal_permintaan' => $this->tanggal_permintaan, 'tanggal_persetujuan' => $this->tanggal_persetujuan, 'status_permintaan' => $this->status_permintaan, 'alasan' => $this->alasan, 'catatan' => $this->catatan, 'catatan_persetujuan' => $this->catatan_persetujuan, 'details' => $this->details->map(fn ($d) => ['id_detail_permintaan' => $d->id_detail_permintaan, 'id_permintaan' => $d->id_permintaan, 'id_produk' => $d->id_produk, 'produk' => $d->produk?->only(['id_produk', 'id_kategori_produk', 'kode_produk', 'nama_produk', 'harga', 'stok', 'stok_minimum', 'stok_maksimum', 'status_produk']), 'jumlah_diminta' => $d->jumlah_diminta, 'jumlah_disetujui' => $d->jumlah_disetujui, 'jumlah_sudah_dipesan' => (int) ($d->jumlah_sudah_dipesan ?? 0), 'jumlah_tersisa' => (int) ($d->jumlah_tersisa ?? max(0, (int) ($d->jumlah_disetujui ?? 0))), 'catatan' => $d->catatan])->values()->all()];
         }
 
         return $this->resource->toArray();

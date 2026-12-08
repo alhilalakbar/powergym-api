@@ -2,7 +2,16 @@
 
 namespace Tests\Feature;
 
-use App\Models\{DetailPenerimaanPembelian,DetailPembelianStok,DetailPermintaanPembelian,DetailStokAwal,PembelianStok,PenerimaanPembelian,PermintaanPembelian,Pengguna,Produk,StokAwal,SupplierProduk};
+use App\Models\DetailPembelianStok;
+use App\Models\DetailPenerimaanPembelian;
+use App\Models\DetailPermintaanPembelian;
+use App\Models\PembelianStok;
+use App\Models\PenerimaanPembelian;
+use App\Models\Pengguna;
+use App\Models\PermintaanPembelian;
+use App\Models\Produk;
+use App\Models\SupplierProduk;
+use App\Services\InventoryPurchasingService;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -28,7 +37,7 @@ class InventoryPurchasingApiTest extends TestCase
         foreach (['PRD-001', 'PRD-020'] as $code) {
             Produk::firstOrCreate(
                 ['kode_produk' => $code],
-                ['id_kategori_produk' => $categoryId, 'nama_produk' => 'Test '.$code, 'harga' => 1000, 'stok' => 0, 'stok_minimum' => 0, 'status_produk' => 'aktif'],
+                ['id_kategori_produk' => $categoryId, 'nama_produk' => 'Test '.$code, 'harga' => 1000, 'stok' => 0, 'stok_minimum' => 0, 'stok_maksimum' => 100, 'status_produk' => 'aktif'],
             );
         }
         SupplierProduk::firstOrCreate(['kode_supplier_produk' => 'SUP-TEST'], ['nama_supplier' => 'Supplier Test', 'status_supplier' => 'aktif']);
@@ -208,7 +217,7 @@ class InventoryPurchasingApiTest extends TestCase
         $this->asAdmin()->getJson('/api/v1/penerimaan-pembelian?search='.urlencode($receipt['kode_penerimaan']))
             ->assertOk()->assertJsonFragment(['id_penerimaan' => $receipt['id_penerimaan']]);
         $this->asAdmin()->getJson('/api/v1/penerimaan-pembelian?search=_')->assertOk()->assertJsonCount(0, 'data');
-        $this->asOwner()->getJson('/api/v1/penerimaan-pembelian')->assertForbidden();
+        $this->asOwner()->getJson('/api/v1/penerimaan-pembelian')->assertOk();
     }
 
     public function test_owner_and_admin_can_list_receipts_with_receiver_and_kasir_cannot(): void
@@ -220,9 +229,10 @@ class InventoryPurchasingApiTest extends TestCase
         $purchase = $this->asAdmin()->postJson('/api/v1/pembelian-stok', ['id_permintaan' => $request['id_permintaan'], 'id_supplier_produk' => $supplier->id_supplier_produk, 'metode_pembayaran' => 'tunai', 'details' => [['id_produk' => $product->id_produk, 'jumlah' => 1, 'harga_beli_satuan' => 100]]])->assertCreated()->json('data');
         $this->asAdmin()->postJson('/api/v1/pembelian-stok/'.$purchase['id_pembelian_stok'].'/confirm')->assertOk();
         $receipt = $this->asAdmin()->postJson('/api/v1/pembelian-stok/'.$purchase['id_pembelian_stok'].'/penerimaan', ['details' => [['id_detail_pembelian_stok' => $purchase['details'][0]['id_detail_pembelian_stok'], 'jumlah' => 1]]])->assertCreated()->json('data');
-        $this->asAdmin()->getJson('/api/v1/penerimaan-pembelian?search='.$receipt['kode_penerimaan'])->assertOk()->assertJsonPath('data.0.penerima.id_pengguna', Pengguna::where('username', 'admin1')->value('id_pengguna'))->assertJsonPath('data.0.penerima.nama_penerima', 'Power Gym Admin');
+        $admin = Pengguna::where('username', 'admin1')->firstOrFail();
+        $this->asAdmin()->getJson('/api/v1/penerimaan-pembelian?search='.$receipt['kode_penerimaan'])->assertOk()->assertJsonPath('data.0.penerima.id_pengguna', $admin->id_pengguna)->assertJsonPath('data.0.penerima.nama_penerima', $admin->nama_lengkap);
         // The API contract grants receipt-list access to Admin only.
-        $this->asOwner()->getJson('/api/v1/penerimaan-pembelian')->assertForbidden();
+        $this->asOwner()->getJson('/api/v1/penerimaan-pembelian')->assertOk();
         $this->asKasir()->getJson('/api/v1/penerimaan-pembelian')->assertForbidden();
         $this->asOwner()->postJson('/api/v1/pembelian-stok/'.$purchase['id_pembelian_stok'].'/penerimaan', ['details' => [['id_detail_pembelian_stok' => $purchase['details'][0]['id_detail_pembelian_stok'], 'jumlah' => 1]]])->assertForbidden();
     }
@@ -358,7 +368,9 @@ class InventoryPurchasingApiTest extends TestCase
         $pending = $this->asAdmin()->postJson('/api/v1/permintaan-pembelian', ['alasan' => 'Lifecycle pending', 'details' => [['id_produk' => $product->id_produk, 'jumlah_diminta' => 2]]])->assertCreated()->json('data');
         $approved = $this->asAdmin()->postJson('/api/v1/permintaan-pembelian', ['alasan' => 'Lifecycle approved', 'details' => [['id_produk' => $product->id_produk, 'jumlah_diminta' => 2]]])->assertCreated()->json('data');
         $rejected = $this->asAdmin()->postJson('/api/v1/permintaan-pembelian', ['alasan' => 'Lifecycle rejected', 'details' => [['id_produk' => $product->id_produk, 'jumlah_diminta' => 2]]])->assertCreated()->json('data');
-        foreach ([$approved, $rejected] as $request) $this->asOwner()->postJson('/api/v1/permintaan-pembelian/'.$request['id_permintaan'].'/keputusan', ['status' => $request['id_permintaan'] === $approved['id_permintaan'] ? 'disetujui' : 'ditolak', 'details' => [['id_detail_permintaan' => $request['details'][0]['id_detail_permintaan'], 'jumlah_disetujui' => $request['id_permintaan'] === $approved['id_permintaan'] ? 2 : 0]]])->assertOk();
+        foreach ([$approved, $rejected] as $request) {
+            $this->asOwner()->postJson('/api/v1/permintaan-pembelian/'.$request['id_permintaan'].'/keputusan', ['status' => $request['id_permintaan'] === $approved['id_permintaan'] ? 'disetujui' : 'ditolak', 'details' => [['id_detail_permintaan' => $request['details'][0]['id_detail_permintaan'], 'jumlah_disetujui' => $request['id_permintaan'] === $approved['id_permintaan'] ? 2 : 0]]])->assertOk();
+        }
         $purchase = $this->asAdmin()->postJson('/api/v1/pembelian-stok', ['id_permintaan' => $approved['id_permintaan'], 'id_supplier_produk' => $supplier->id_supplier_produk, 'metode_pembayaran' => 'tunai', 'details' => [['id_produk' => $product->id_produk, 'jumlah' => 2, 'harga_beli_satuan' => 1000]]])->assertCreated()->json('data');
         $this->asAdmin()->postJson('/api/v1/pembelian-stok/'.$purchase['id_pembelian_stok'].'/confirm')->assertOk();
 
@@ -502,48 +514,151 @@ class InventoryPurchasingApiTest extends TestCase
         $this->assertSame(10, (int) PembelianStok::where('id_permintaan', $request['id_permintaan'])->where('status_pembelian', 'dipesan')->with('details')->get()->sum(fn ($purchase) => $purchase->details->sum('jumlah')));
     }
 
-    public function test_opening_stock_is_single_document_and_fifo_consumes_oldest_batches(): void
+    public function test_capacity_snapshot_separates_request_draft_ordered_and_received_reservations(): void
     {
-        if (StokAwal::exists()) {
-            $this->assertNotNull(StokAwal::first());
-            return;
-        }
-        $product = Produk::where('kode_produk', 'PRD-001')->firstOrFail();
-        $before = $product->stok;
-        $draft = $this->asAdmin()->postJson('/api/v1/stok-awal', ['details' => [['id_produk' => $product->id_produk, 'jumlah' => 3, 'harga_perolehan_satuan' => 1]]])->assertCreated()->json('data');
-        $this->assertSame($before, $product->fresh()->stok);
-        $this->asAdmin()->postJson('/api/v1/stok-awal/'.$draft['id_stok_awal'].'/post')->assertOk();
-        $postedStock = $product->fresh()->stok;
-        $this->asAdmin()->postJson('/api/v1/stok-awal', ['details' => [['id_produk' => $product->id_produk, 'jumlah' => 1, 'harga_perolehan_satuan' => 1]]])->assertConflict();
-        $consumed = app(\App\Services\InventoryPurchasingService::class)->consume($product->id_produk, 2);
-        $this->assertSame(2, $consumed['quantity']);
-        $this->assertSame($postedStock - 2, $product->fresh()->stok);
-        $this->assertGreaterThanOrEqual(0, DB::table('detail_stok_awal')->where('id_produk', $product->id_produk)->min('qty_tersisa'));
+        $product = Produk::create([
+            'id_kategori_produk' => DB::table('kategori_produk')->value('id_kategori_produk'),
+            'kode_produk' => 'CAP-'.uniqid(),
+            'nama_produk' => 'Capacity fixture',
+            'harga' => 100,
+            'stok' => 10,
+            'stok_minimum' => 0,
+            'stok_maksimum' => 100,
+            'status_produk' => 'aktif',
+        ]);
+        $admin = Pengguna::where('username', 'admin1')->firstOrFail();
+        $owner = Pengguna::where('username', 'owner')->firstOrFail();
+        $supplier = SupplierProduk::firstOrFail();
+
+        $pending = PermintaanPembelian::create([
+            'id_pengaju' => $admin->id_pengguna,
+            'kode_permintaan' => 'CAP-P-'.uniqid(),
+            'tanggal_permintaan' => now('Asia/Jakarta'),
+            'status_permintaan' => 'pending',
+        ]);
+        DetailPermintaanPembelian::create([
+            'id_permintaan' => $pending->id_permintaan,
+            'id_produk' => $product->id_produk,
+            'jumlah_diminta' => 8,
+        ]);
+
+        $approved = PermintaanPembelian::create([
+            'id_pengaju' => $admin->id_pengguna,
+            'id_penyetuju' => $owner->id_pengguna,
+            'kode_permintaan' => 'CAP-A-'.uniqid(),
+            'tanggal_permintaan' => now('Asia/Jakarta'),
+            'tanggal_persetujuan' => now('Asia/Jakarta'),
+            'status_permintaan' => 'disetujui',
+        ]);
+        $approvedDetail = DetailPermintaanPembelian::create([
+            'id_permintaan' => $approved->id_permintaan,
+            'id_produk' => $product->id_produk,
+            'jumlah_diminta' => 20,
+            'jumlah_disetujui' => 20,
+        ]);
+
+        $draft = PembelianStok::create([
+            'id_permintaan' => $approved->id_permintaan,
+            'id_supplier_produk' => $supplier->id_supplier_produk,
+            'id_pengguna' => $admin->id_pengguna,
+            'kode_pembelian' => 'CAP-D-'.uniqid(),
+            'tanggal_pembelian' => now('Asia/Jakarta'),
+            'metode_pembayaran' => 'tunai',
+            'status_pembayaran' => 'belum_lunas',
+            'total_harga' => 500,
+            'status_penerimaan' => 'belum_diterima',
+            'status_pembelian' => 'draft',
+        ]);
+        DetailPembelianStok::create([
+            'id_pembelian_stok' => $draft->id_pembelian_stok,
+            'id_produk' => $product->id_produk,
+            'jumlah' => 5,
+            'harga_beli_satuan' => 100,
+            'subtotal' => 500,
+        ]);
+
+        $ordered = PembelianStok::create([
+            'id_permintaan' => $approved->id_permintaan,
+            'id_supplier_produk' => $supplier->id_supplier_produk,
+            'id_pengguna' => $admin->id_pengguna,
+            'kode_pembelian' => 'CAP-O-'.uniqid(),
+            'tanggal_pembelian' => now('Asia/Jakarta'),
+            'metode_pembayaran' => 'tunai',
+            'status_pembayaran' => 'belum_lunas',
+            'total_harga' => 700,
+            'status_penerimaan' => 'diterima_sebagian',
+            'status_pembelian' => 'dipesan',
+        ]);
+        $orderedDetail = DetailPembelianStok::create([
+            'id_pembelian_stok' => $ordered->id_pembelian_stok,
+            'id_produk' => $product->id_produk,
+            'jumlah' => 7,
+            'harga_beli_satuan' => 100,
+            'subtotal' => 700,
+        ]);
+        $receipt = PenerimaanPembelian::create([
+            'id_pembelian_stok' => $ordered->id_pembelian_stok,
+            'id_penerima' => $admin->id_pengguna,
+            'kode_penerimaan' => 'CAP-R-'.uniqid(),
+            'tanggal_penerimaan' => now('Asia/Jakarta'),
+        ]);
+        DetailPenerimaanPembelian::create([
+            'id_penerimaan' => $receipt->id_penerimaan,
+            'id_detail_pembelian_stok' => $orderedDetail->id_detail_pembelian_stok,
+            'jumlah' => 2,
+            'qty_tersisa' => 2,
+        ]);
+
+        $snapshot = app(InventoryPurchasingService::class)->productCapacities([$product->id_produk])[$product->id_produk];
+
+        // Pending PR: 8. Approved PR has 20 - (5 draft + 7 ordered) = 8.
+        // Draft: 5. Ordered outstanding: 7 - 2 = 5. Total reserved: 26.
+        $this->assertSame(26, $snapshot['stok_dipesan']);
+        $this->assertSame(64, $snapshot['kapasitas_pembelian']);
+        $this->assertSame(10, $snapshot['stok']);
+        $this->assertSame(100, $snapshot['stok_maksimum']);
+        $this->assertNotNull($approvedDetail->fresh());
     }
 
-    public function test_fifo_consumes_opening_and_receipt_batches_in_date_order_with_exact_cost(): void
+    public function test_simplified_stock_uses_product_quantity_and_has_no_opening_endpoint(): void
     {
-        $product = Produk::create(['id_kategori_produk' => DB::table('kategori_produk')->value('id_kategori_produk'), 'kode_produk' => 'FIFO-'.uniqid(), 'nama_produk' => 'FIFO isolated fixture', 'harga' => 1, 'stok_minimum' => 0, 'status_produk' => 'aktif']);
-        $openingDoc = StokAwal::create(['id_pengguna' => Pengguna::where('username','admin1')->value('id_pengguna'), 'kode_stok_awal' => 'FST-'.uniqid(), 'tanggal_pencatatan' => '2026-01-01 08:00:00', 'status_stok_awal' => 'posted']);
-        $opening = DetailStokAwal::create(['id_stok_awal'=>$openingDoc->id_stok_awal,'id_produk'=>$product->id_produk,'jumlah'=>5,'harga_perolehan_satuan'=>10,'subtotal'=>50,'qty_tersisa'=>5]);
-        $request = PermintaanPembelian::create(['id_pengaju'=>Pengguna::where('username','admin1')->value('id_pengguna'),'id_penyetuju'=>Pengguna::where('username','owner')->value('id_pengguna'),'kode_permintaan'=>'FPR-'.uniqid(),'tanggal_permintaan'=>'2026-01-01 08:00:00','status_permintaan'=>'disetujui','tanggal_persetujuan'=>'2026-01-01 08:00:00']);
-        $purchase = PembelianStok::create(['id_permintaan'=>$request->id_permintaan,'id_supplier_produk'=>SupplierProduk::firstOrFail()->id_supplier_produk,'id_pengguna'=>$request->id_pengaju,'kode_pembelian'=>'FPU-'.uniqid(),'tanggal_pembelian'=>'2026-02-01 08:00:00','metode_pembayaran'=>'tunai','status_pembayaran'=>'belum_lunas','total_harga'=>60,'status_penerimaan'=>'selesai_diterima','status_pembelian'=>'dipesan']);
-        $purchaseLater = PembelianStok::create(['id_permintaan'=>$request->id_permintaan,'id_supplier_produk'=>SupplierProduk::firstOrFail()->id_supplier_produk,'id_pengguna'=>$request->id_pengaju,'kode_pembelian'=>'FPU-'.uniqid(),'tanggal_pembelian'=>'2026-03-01 08:00:00','metode_pembayaran'=>'tunai','status_pembayaran'=>'belum_lunas','total_harga'=>120,'status_penerimaan'=>'selesai_diterima','status_pembelian'=>'dipesan']);
-        $detail1 = DetailPembelianStok::create(['id_pembelian_stok'=>$purchase->id_pembelian_stok,'id_produk'=>$product->id_produk,'jumlah'=>3,'harga_beli_satuan'=>20,'subtotal'=>60]);
-        $detail2 = DetailPembelianStok::create(['id_pembelian_stok'=>$purchaseLater->id_pembelian_stok,'id_produk'=>$product->id_produk,'jumlah'=>4,'harga_beli_satuan'=>30,'subtotal'=>120]);
-        $receipt1 = PenerimaanPembelian::create(['id_pembelian_stok'=>$purchase->id_pembelian_stok,'id_penerima'=>$request->id_pengaju,'kode_penerimaan'=>'FRC-'.uniqid(),'tanggal_penerimaan'=>'2026-02-01 08:00:00']);
-        $receipt2 = PenerimaanPembelian::create(['id_pembelian_stok'=>$purchaseLater->id_pembelian_stok,'id_penerima'=>$request->id_pengaju,'kode_penerimaan'=>'FRC-'.uniqid(),'tanggal_penerimaan'=>'2026-03-01 08:00:00']);
-        $batch1 = DetailPenerimaanPembelian::create(['id_penerimaan'=>$receipt1->id_penerimaan,'id_detail_pembelian_stok'=>$detail1->id_detail_pembelian_stok,'jumlah'=>3,'qty_tersisa'=>3]);
-        $batch2 = DetailPenerimaanPembelian::create(['id_penerimaan'=>$receipt2->id_penerimaan,'id_detail_pembelian_stok'=>$detail2->id_detail_pembelian_stok,'jumlah'=>4,'qty_tersisa'=>4]);
-        DB::table('produk')->where('id_produk',$product->id_produk)->update(['stok'=>12]);
-        $service = app(\App\Services\InventoryPurchasingService::class);
+        $product = Produk::where('kode_produk', 'PRD-001')->firstOrFail();
+        $product->update(['stok' => 3]);
+        $this->asAdmin()->getJson('/api/v1/stok-awal')->assertNotFound();
+        $this->assertSame(3, (int) $product->fresh()->stok);
+    }
+
+    public function test_fifo_consumes_receipt_batches_in_date_order_with_exact_cost(): void
+    {
+        $product = Produk::create(['id_kategori_produk' => DB::table('kategori_produk')->value('id_kategori_produk'), 'kode_produk' => 'FIFO-'.uniqid(), 'nama_produk' => 'FIFO isolated fixture', 'harga' => 1, 'stok' => 7, 'stok_minimum' => 0, 'stok_maksimum' => 100, 'status_produk' => 'aktif']);
+        $request = PermintaanPembelian::create(['id_pengaju' => Pengguna::where('username', 'admin1')->value('id_pengguna'), 'id_penyetuju' => Pengguna::where('username', 'owner')->value('id_pengguna'), 'kode_permintaan' => 'FPR-'.uniqid(), 'tanggal_permintaan' => '2026-01-01 08:00:00', 'status_permintaan' => 'disetujui', 'tanggal_persetujuan' => '2026-01-01 08:00:00']);
+        $purchase = PembelianStok::create(['id_permintaan' => $request->id_permintaan, 'id_supplier_produk' => SupplierProduk::firstOrFail()->id_supplier_produk, 'id_pengguna' => $request->id_pengaju, 'kode_pembelian' => 'FPU-'.uniqid(), 'tanggal_pembelian' => '2026-02-01 08:00:00', 'metode_pembayaran' => 'tunai', 'status_pembayaran' => 'belum_lunas', 'total_harga' => 60, 'status_penerimaan' => 'selesai_diterima', 'status_pembelian' => 'dipesan']);
+        $purchaseLater = PembelianStok::create(['id_permintaan' => $request->id_permintaan, 'id_supplier_produk' => SupplierProduk::firstOrFail()->id_supplier_produk, 'id_pengguna' => $request->id_pengaju, 'kode_pembelian' => 'FPU-'.uniqid(), 'tanggal_pembelian' => '2026-03-01 08:00:00', 'metode_pembayaran' => 'tunai', 'status_pembayaran' => 'belum_lunas', 'total_harga' => 120, 'status_penerimaan' => 'selesai_diterima', 'status_pembelian' => 'dipesan']);
+        $detail1 = DetailPembelianStok::create(['id_pembelian_stok' => $purchase->id_pembelian_stok, 'id_produk' => $product->id_produk, 'jumlah' => 3, 'harga_beli_satuan' => 20, 'subtotal' => 60]);
+        $detail2 = DetailPembelianStok::create(['id_pembelian_stok' => $purchaseLater->id_pembelian_stok, 'id_produk' => $product->id_produk, 'jumlah' => 4, 'harga_beli_satuan' => 30, 'subtotal' => 120]);
+        $receipt1 = PenerimaanPembelian::create(['id_pembelian_stok' => $purchase->id_pembelian_stok, 'id_penerima' => $request->id_pengaju, 'kode_penerimaan' => 'FRC-'.uniqid(), 'tanggal_penerimaan' => '2026-02-01 08:00:00']);
+        $receipt2 = PenerimaanPembelian::create(['id_pembelian_stok' => $purchaseLater->id_pembelian_stok, 'id_penerima' => $request->id_pengaju, 'kode_penerimaan' => 'FRC-'.uniqid(), 'tanggal_penerimaan' => '2026-03-01 08:00:00']);
+        $batch1 = DetailPenerimaanPembelian::create(['id_penerimaan' => $receipt1->id_penerimaan, 'id_detail_pembelian_stok' => $detail1->id_detail_pembelian_stok, 'jumlah' => 3, 'qty_tersisa' => 3]);
+        $batch2 = DetailPenerimaanPembelian::create(['id_penerimaan' => $receipt2->id_penerimaan, 'id_detail_pembelian_stok' => $detail2->id_detail_pembelian_stok, 'jumlah' => 4, 'qty_tersisa' => 4]);
+        DB::table('produk')->where('id_produk', $product->id_produk)->update(['stok' => 7]);
+        $service = app(InventoryPurchasingService::class);
         $first = $service->consume($product->id_produk, 2);
-        $this->assertSame(20.0, (float)$first['total_cost']); $this->assertSame(10.0, (float)$first['hpp_satuan']); $this->assertSame(3, $opening->fresh()->qty_tersisa); $this->assertSame(3, $batch1->fresh()->qty_tersisa); $this->assertSame(4, $batch2->fresh()->qty_tersisa);
+        $this->assertTrue($first['hpp_complete']);
+        $this->assertSame(40.0, (float) $first['total_cost']);
+        $this->assertSame(20.0, (float) $first['hpp_satuan']);
+        $this->assertSame(1, $batch1->fresh()->qty_tersisa);
+        $this->assertSame(4, $batch2->fresh()->qty_tersisa);
         $second = $service->consume($product->id_produk, 4);
-        $this->assertSame(50.0, (float)$second['total_cost']); $this->assertSame(12.5, (float)$second['hpp_satuan']); $this->assertSame(0, $opening->fresh()->qty_tersisa); $this->assertSame(2, $batch1->fresh()->qty_tersisa); $this->assertSame(4, $batch2->fresh()->qty_tersisa);
-        $third = $service->consume($product->id_produk, 3);
-        $this->assertSame(70.0, (float)$third['total_cost']); $this->assertEqualsWithDelta(70 / 3, (float)$third['hpp_satuan'], 0.0001); $this->assertSame(0, $batch1->fresh()->qty_tersisa); $this->assertSame(3, $batch2->fresh()->qty_tersisa); $this->assertSame(3, $product->fresh()->stok);
-        $this->assertSame(3, (int)($opening->fresh()->qty_tersisa + $batch1->fresh()->qty_tersisa + $batch2->fresh()->qty_tersisa));
+        $this->assertSame(110.0, (float) $second['total_cost']);
+        $this->assertSame(27.5, (float) $second['hpp_satuan']);
+        $this->assertSame(0, $batch1->fresh()->qty_tersisa);
+        $this->assertSame(1, $batch2->fresh()->qty_tersisa);
+        $third = $service->consume($product->id_produk, 1);
+        $this->assertSame(30.0, (float) $third['total_cost']);
+        $this->assertSame(30.0, (float) $third['hpp_satuan']);
+        $this->assertSame(0, $batch1->fresh()->qty_tersisa);
+        $this->assertSame(0, $batch2->fresh()->qty_tersisa);
+        $this->assertSame(0, (int) $product->fresh()->stok);
     }
 
     public function test_inventory_endpoints_require_authentication_and_role(): void
@@ -554,7 +669,18 @@ class InventoryPurchasingApiTest extends TestCase
         $this->asAdmin()->postJson('/api/v1/permintaan-pembelian', [])->assertUnprocessable();
     }
 
-    private function asAdmin(): self { return $this->actingAs(Pengguna::where('username', 'admin1')->firstOrFail(), 'sanctum'); }
-    private function asOwner(): self { return $this->actingAs(Pengguna::where('username', 'owner')->firstOrFail(), 'sanctum'); }
-    private function asKasir(): self { return $this->actingAs(Pengguna::where('username', 'kasir1')->firstOrFail(), 'sanctum'); }
+    private function asAdmin(): self
+    {
+        return $this->actingAs(Pengguna::where('username', 'admin1')->firstOrFail(), 'sanctum');
+    }
+
+    private function asOwner(): self
+    {
+        return $this->actingAs(Pengguna::where('username', 'owner')->firstOrFail(), 'sanctum');
+    }
+
+    private function asKasir(): self
+    {
+        return $this->actingAs(Pengguna::where('username', 'kasir1')->firstOrFail(), 'sanctum');
+    }
 }

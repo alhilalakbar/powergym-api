@@ -16,6 +16,8 @@ class DetailSaleResource extends JsonResource
             'jumlah' => $this->jumlah,
             'harga_jual_satuan' => $this->harga_jual_satuan,
             'hpp_satuan' => $this->hpp_satuan,
+            'hpp_complete' => $this->hpp_satuan !== null,
+            'hpp_status' => $this->hpp_satuan !== null ? 'lengkap' : 'tidak_lengkap',
             'subtotal' => $this->subtotal,
             'produk' => new InventoryResource($this->whenLoaded('produk')),
         ];

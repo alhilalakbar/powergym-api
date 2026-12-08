@@ -16,6 +16,7 @@ class DatabaseSeeder extends Seeder
             ProductSeeder::class,
             MemberSeeder::class,
             MembershipPackageSeeder::class,
+            MembershipFixtureSeeder::class,
         ]);
     }
 }

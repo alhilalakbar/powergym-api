@@ -7,7 +7,9 @@ use Illuminate\Database\Eloquent\Model;
 class Visit extends Model
 {
     protected $table = 'visits';
+
     protected $primaryKey = 'id_visit';
+
     public $timestamps = false;
 
     protected $fillable = [

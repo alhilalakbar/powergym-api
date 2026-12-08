@@ -2,7 +2,6 @@
 
 namespace App\Services;
 
-use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 
 class CheckinReportService
@@ -36,6 +35,7 @@ class CheckinReportService
             ->groupByRaw('DATE(c.tanggal_checkin)')
             ->orderBy('period')
             ->get();
+
         return ['period' => ['start' => $filters['start'] ?? null, 'end' => $filters['end'] ?? null, 'timezone' => self::TIMEZONE], 'summary' => ['total_checkins' => $base->count(), 'unique_members' => $this->filteredQuery($filters)->distinct()->count('c.id_member')], 'daily' => $daily, 'busy_hours' => $hours, 'top_members' => $members, 'data' => $page];
     }
 

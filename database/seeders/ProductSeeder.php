@@ -12,7 +12,6 @@ class ProductSeeder extends Seeder
     public function run(): void
     {
         DB::transaction(function (): void {
-
             $categories = DB::table('kategori_produk')
                 ->pluck('id_kategori_produk', 'nama_kategori');
 
@@ -22,10 +21,10 @@ class ProductSeeder extends Seeder
                 'accessory' => $categories['Aksesori & Merchandise'] ?? null,
             ];
 
-            foreach ($categoryMap as $categoryId) {
-                if (!$categoryId) {
+            foreach ($categoryMap as $category => $categoryId) {
+                if (! $categoryId) {
                     throw new RuntimeException(
-                        'Kategori produk belum tersedia. Periksa kategori_produk.'
+                        "Kategori {$category} belum tersedia. Periksa kategori_produk."
                     );
                 }
             }
@@ -59,6 +58,7 @@ class ProductSeeder extends Seeder
                 ['protein', 'DEXTER ANABOLIC RIPPED COFFE 5 LBS - COFFE', 1190000],
                 ['protein', 'DEXTER ANABOLIC MES 16 LBS - COKLAT', 1250000],
                 ['protein', 'DEXTER ANABOLIC MES 16 LBS - VANILLA', 1250000],
+
                 ['supplement', 'PREVO EVOLENE - GREEN APPLE', 380000],
                 ['supplement', 'EVOBOOST', 360000],
                 ['supplement', 'BCAA EVOLENE - APEL HIJAU', 330000],
@@ -80,6 +80,7 @@ class ProductSeeder extends Seeder
                 ['supplement', 'FLIMTY 16 S - BLACKCURRENT', 260000],
                 ['supplement', 'DEXTER TURBO GREN APPLE 4SS', 549000],
                 ['supplement', 'DEXTER CLA BLUBERRY 50S', 549000],
+
                 ['accessory', 'SARUNG TANGAN PROFESIONAL - M', 150000],
                 ['accessory', 'BELT GYM - S', 180000],
                 ['accessory', 'BELT GYM - M', 180000],
@@ -87,19 +88,14 @@ class ProductSeeder extends Seeder
                 ['accessory', 'BELT GYM - XL', 180000],
             ];
 
-            foreach ([
-                ['PRD-001', 'Protein Baseline'],
-                ['PRD-020', 'Supplement Baseline'],
-            ] as [$code, $name]) {
-                Produk::firstOrCreate(
-                    ['kode_produk' => $code],
-                    ['id_kategori_produk' => $categoryMap['protein'], 'nama_produk' => $name, 'harga' => 1000, 'stok' => 0, 'stok_minimum' => 0, 'status_produk' => 'aktif'],
-                );
-            }
-
+            /*
+             * Buat master produk.
+             *
+             * firstOrCreate menjaga agar data yang sudah ada
+             * tidak ditimpa ketika seeder dijalankan ulang.
+             */
             foreach ($products as $index => [$category, $name, $price]) {
-
-                $code = 'PRD-' . str_pad(
+                $code = 'PRD-'.str_pad(
                     (string) ($index + 1),
                     4,
                     '0',
@@ -114,11 +110,11 @@ class ProductSeeder extends Seeder
                         'harga' => $price,
                         'stok' => 0,
                         'stok_minimum' => 0,
+                        'stok_maksimum' => 100,
                         'status_produk' => 'aktif',
                     ]
                 );
             }
-
 
             $maxProductNumber = DB::table('produk')
                 ->where('kode_produk', 'like', 'PRD-%')

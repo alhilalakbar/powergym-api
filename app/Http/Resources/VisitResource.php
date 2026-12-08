@@ -2,9 +2,9 @@
 
 namespace App\Http\Resources;
 
+use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
-use Carbon\CarbonImmutable;
 
 class VisitResource extends JsonResource
 {
@@ -27,6 +27,7 @@ class VisitResource extends JsonResource
     private function paymentTimestamp(): ?string
     {
         $raw = $this->getRawOriginal('waktu_pembayaran_berhasil');
+
         return $raw === null ? null : CarbonImmutable::createFromFormat('Y-m-d H:i:s', $raw, 'Asia/Jakarta')->toISOString(true);
     }
 }

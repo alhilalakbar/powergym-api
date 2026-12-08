@@ -2,7 +2,13 @@
 
 namespace Tests\Feature;
 
-use App\Models\{DetailPenjualan, Membership, PembayaranMembership, Penjualan, Produk, Visit};
+use App\Models\DetailPenjualan;
+use App\Models\Membership;
+use App\Models\PaketMembership;
+use App\Models\PembayaranMembership;
+use App\Models\Penjualan;
+use App\Models\Produk;
+use App\Models\Visit;
 use App\Services\ReportingService;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\DB;
@@ -30,6 +36,7 @@ class ReportingServiceTest extends TestCase
             'nama_produk' => 'Produk laporan nonaktif',
             'harga' => 500,
             'stok_minimum' => 0,
+            'stok_maksimum' => 100,
             'status_produk' => 'nonaktif',
         ]);
         $this->sale('SLS-REPORT-OK', $active, 2, '200.00', '20.00', 'berhasil', '2026-11-10 10:00:00', 'tunai');
@@ -157,6 +164,7 @@ class ReportingServiceTest extends TestCase
     {
         $sale = Penjualan::create(['id_pengguna' => DB::table('pengguna')->where('username', 'kasir1')->value('id_pengguna'), 'kode_penjualan' => $code, 'tanggal_penjualan' => '2026-11-01 08:00:00', 'total_harga' => $subtotal, 'metode_pembayaran' => $method, 'status_pembayaran' => $status, 'waktu_pembayaran_berhasil' => $paidAt]);
         DetailPenjualan::create(['id_penjualan' => $sale->id_penjualan, 'id_produk' => $product->id_produk, 'jumlah' => $quantity, 'harga_jual_satuan' => (float) $subtotal / $quantity, 'hpp_satuan' => $hpp, 'subtotal' => $subtotal]);
+
         return $sale;
     }
 
@@ -165,9 +173,10 @@ class ReportingServiceTest extends TestCase
         $member = DB::table('members')->first();
         $membership = Membership::where('id_member', $member->id_member)->first();
         if (! $membership) {
-            $package = \App\Models\PaketMembership::firstOrFail();
+            $package = PaketMembership::firstOrFail();
             $membership = Membership::create(['id_member' => $member->id_member, 'id_paket_membership' => $package->id_paket_membership, 'harga_paket_snapshot' => $package->harga, 'durasi_paket_snapshot' => $package->durasi, 'tanggal_mulai' => '2026-11-01', 'tanggal_berakhir' => '2026-12-01', 'status_membership' => 'aktif']);
         }
+
         return PembayaranMembership::create(['id_membership' => $membership->id_membership, 'id_pengguna' => DB::table('pengguna')->where('username', 'kasir1')->value('id_pengguna'), 'kode_pembayaran_membership' => 'PAY-REPORT-'.uniqid(), 'tanggal_pembayaran' => $paidAt, 'jumlah_pembayaran' => $amount, 'metode_pembayaran' => $method, 'status_pembayaran' => 'berhasil', 'waktu_pembayaran_berhasil' => $paidAt]);
     }
 

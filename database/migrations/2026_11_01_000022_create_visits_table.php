@@ -5,7 +5,8 @@ use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
-return new class extends Migration {
+return new class extends Migration
+{
     public function up(): void
     {
         Schema::create('visits', function (Blueprint $table): void {
@@ -25,7 +26,11 @@ return new class extends Migration {
             $table->index(['status_pembayaran', 'waktu_pembayaran_berhasil'], 'idx_visits_laporan_pembayaran');
             $table->foreign('id_pengguna', 'fk_visits_pengguna')->references('id_pengguna')->on('pengguna')->cascadeOnUpdate()->restrictOnDelete();
         });
-        DB::statement("ALTER TABLE `visits` ADD CONSTRAINT `chk_visits_biaya` CHECK (biaya_masuk >= 0);");
+        DB::statement('ALTER TABLE `visits` ADD CONSTRAINT `chk_visits_biaya` CHECK (biaya_masuk >= 0);');
     }
-    public function down(): void { Schema::dropIfExists('visits'); }
+
+    public function down(): void
+    {
+        Schema::dropIfExists('visits');
+    }
 };

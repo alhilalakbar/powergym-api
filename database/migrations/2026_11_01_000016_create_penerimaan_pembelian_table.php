@@ -4,7 +4,8 @@ use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
 
-return new class extends Migration {
+return new class extends Migration
+{
     public function up(): void
     {
         Schema::create('penerimaan_pembelian', function (Blueprint $table): void {
@@ -23,5 +24,9 @@ return new class extends Migration {
             $table->foreign('id_penerima', 'fk_penerimaan_pengguna')->references('id_pengguna')->on('pengguna')->cascadeOnUpdate()->restrictOnDelete();
         });
     }
-    public function down(): void { Schema::dropIfExists('penerimaan_pembelian'); }
+
+    public function down(): void
+    {
+        Schema::dropIfExists('penerimaan_pembelian');
+    }
 };

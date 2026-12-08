@@ -13,11 +13,12 @@ use Kreait\Firebase\Factory;
 use Kreait\Firebase\Messaging\CloudMessage;
 use Kreait\Firebase\Messaging\Notification;
 
-class SendPurchaseRequestPushNotification implements ShouldQueue, ShouldBeUnique
+class SendPurchaseRequestPushNotification implements ShouldBeUnique, ShouldQueue
 {
     use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
 
     public int $tries = 3;
+
     public int $backoff = 30;
 
     public function __construct(
@@ -43,7 +44,9 @@ class SendPurchaseRequestPushNotification implements ShouldQueue, ShouldBeUnique
             ->where('platform', 'android')
             ->whereNull('revoked_at')
             ->pluck('token');
-        if ($tokens->isEmpty()) return;
+        if ($tokens->isEmpty()) {
+            return;
+        }
 
         [$title, $body] = match ($this->eventType) {
             'purchase_request_pending' => ['Permintaan Pembelian Baru', 'Ada permintaan pembelian yang menunggu persetujuan Anda.'],

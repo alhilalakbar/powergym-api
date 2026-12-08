@@ -56,6 +56,7 @@ class SupplierSeeder extends Seeder
 
                 if ($existing === null) {
                     DB::table('supplier_produk')->insert($supplier);
+
                     continue;
                 }
 

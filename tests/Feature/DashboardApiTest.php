@@ -2,7 +2,12 @@
 
 namespace Tests\Feature;
 
-use App\Models\{DetailPenerimaanPembelian, DetailPembelianStok, DetailStokAwal, Member, MemberCheckin, Pengguna, Produk};
+use App\Models\DetailPembelianStok;
+use App\Models\DetailPenerimaanPembelian;
+use App\Models\Member;
+use App\Models\MemberCheckin;
+use App\Models\Pengguna;
+use App\Models\Produk;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
@@ -39,7 +44,8 @@ class DashboardApiTest extends TestCase
             ->assertJsonPath('data.kpis.purchase_expense.amount', fn ($value) => is_string($value))
             ->assertJsonPath('data.kpis.purchase_total_value', fn ($value) => is_string($value))
             ->assertJsonPath('data.kpis.purchase_outstanding', fn ($value) => is_string($value))
-            ->assertJsonStructure(['data' => ['kpis' => ['inventory_asset_value', 'hpp_complete', 'product_profit']]]);
+            ->assertJsonStructure(['data' => ['kpis' => ['hpp_complete', 'product_profit']]])
+            ->assertJsonMissingPath('data.kpis.inventory_asset_value');
 
         $this->actingAs($owner, 'sanctum')
             ->getJson('/api/v1/dashboard?period=custom&start=2026-11-03&end=2026-11-01')
@@ -202,20 +208,7 @@ class DashboardApiTest extends TestCase
         $kasirId = Pengguna::where('username', 'kasir1')->value('id_pengguna');
         $product = Produk::where('status_produk', 'aktif')->firstOrFail();
 
-        $opening = DB::table('stok_awal')->insertGetId([
-            'id_pengguna' => $kasirId,
-            'kode_stok_awal' => 'STK-DASH-'.uniqid(),
-            'tanggal_pencatatan' => '2026-11-07 08:00:00',
-            'status_stok_awal' => 'posted',
-        ], 'id_stok_awal');
-        DetailStokAwal::create([
-            'id_stok_awal' => $opening,
-            'id_produk' => $product->id_produk,
-            'jumlah' => 5,
-            'harga_perolehan_satuan' => 100,
-            'subtotal' => 500,
-            'qty_tersisa' => 3,
-        ]);
+        $product->update(['stok' => 5]);
 
         $request = DB::table('permintaan_pembelian')->insertGetId([
             'id_pengaju' => $kasirId,
@@ -258,16 +251,7 @@ class DashboardApiTest extends TestCase
             ->getJson('/api/v1/dashboard?period=custom&start=2026-11-07&end=2026-11-07')
             ->assertOk();
 
-        $expectedInventory = (float) DB::table('detail_stok_awal')
-            ->join('stok_awal', 'stok_awal.id_stok_awal', '=', 'detail_stok_awal.id_stok_awal')
-            ->where('stok_awal.status_stok_awal', 'posted')->where('qty_tersisa', '>', 0)
-            ->sum(DB::raw('qty_tersisa * harga_perolehan_satuan'));
-        $expectedInventory += (float) DB::table('detail_penerimaan_pembelian AS dp')
-            ->join('detail_pembelian_stok AS dps', 'dps.id_detail_pembelian_stok', '=', 'dp.id_detail_pembelian_stok')
-            ->where('dp.qty_tersisa', '>', 0)
-            ->sum(DB::raw('dp.qty_tersisa * dps.harga_beli_satuan'));
-
-        $this->assertSame(number_format($expectedInventory, 2, '.', ''), $response->json('data.kpis.inventory_asset_value'));
+        $this->assertArrayNotHasKey('inventory_asset_value', $response->json('data.kpis'));
         $this->assertTrue($response->json('data.kpis.purchase_expense.available'));
         $this->assertIsString($response->json('data.kpis.purchase_expense.amount'));
         $this->assertIsString($response->json('data.kpis.purchase_total_value'));

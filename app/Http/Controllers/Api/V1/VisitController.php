@@ -3,7 +3,9 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
-use App\Http\Requests\Api\V1\{IndexVisitRequest, StoreVisitProofRequest, StoreVisitRequest};
+use App\Http\Requests\Api\V1\IndexVisitRequest;
+use App\Http\Requests\Api\V1\StoreVisitProofRequest;
+use App\Http\Requests\Api\V1\StoreVisitRequest;
 use App\Http\Resources\VisitResource;
 use App\Models\Visit;
 use App\Services\VisitService;
@@ -27,11 +29,18 @@ class VisitController extends Controller
             $query->whereRaw("kode_visit LIKE ? ESCAPE '\\\\'", ['%'.$search.'%']);
         }
         foreach (['status_pembayaran', 'metode_pembayaran'] as $field) {
-            if ($request->filled($field)) $query->where($field, $request->input($field));
+            if ($request->filled($field)) {
+                $query->where($field, $request->input($field));
+            }
         }
-        if ($request->filled('date_from')) $query->whereDate('tanggal_kunjungan', '>=', $request->input('date_from'));
-        if ($request->filled('date_to')) $query->whereDate('tanggal_kunjungan', '<=', $request->input('date_to'));
+        if ($request->filled('date_from')) {
+            $query->whereDate('tanggal_kunjungan', '>=', $request->input('date_from'));
+        }
+        if ($request->filled('date_to')) {
+            $query->whereDate('tanggal_kunjungan', '<=', $request->input('date_to'));
+        }
         $paginator = $query->paginate(min(max((int) $request->input('per_page', 20), 1), 100))->withQueryString();
+
         return ApiResponse::success('Daftar kunjungan nonmember berhasil diambil', VisitResource::collection($paginator->items()), [
             'current_page' => $paginator->currentPage(), 'per_page' => $paginator->perPage(),
             'total' => $paginator->total(), 'last_page' => $paginator->lastPage(),

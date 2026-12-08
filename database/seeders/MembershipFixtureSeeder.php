@@ -11,7 +11,9 @@ class MembershipFixtureSeeder extends Seeder
     {
         $member = DB::table('members')->where('kode_member', 'MBR-0001')->first();
         $package = DB::table('paket_membership')->where('kode_paket_membership', 'BULANAN')->first();
-        if ($member === null || $package === null) return;
+        if ($member === null || $package === null) {
+            return;
+        }
         foreach ([['2026-09-01', '2026-10-01'], ['2026-10-01', '2026-11-01']] as [$start, $end]) {
             DB::table('membership')->insert([
                 'id_member' => $member->id_member,

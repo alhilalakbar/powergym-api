@@ -122,7 +122,7 @@ class VisitApiTest extends TestCase
 
     public function test_pending_qris_visit_accepts_proof_and_exposes_only_availability(): void
     {
-        Storage::fake('visit_payment_proofs');
+        $this->fakeStorage('visit_payment_proofs');
         $visit = $this->createVisit('qris');
 
         $this->asKasir()
@@ -140,7 +140,7 @@ class VisitApiTest extends TestCase
 
     public function test_visit_proof_is_rejected_for_cash_and_terminal_visits(): void
     {
-        Storage::fake('visit_payment_proofs');
+        $this->fakeStorage('visit_payment_proofs');
         $cash = $this->createVisit('tunai');
         $this->asKasir()->post('/api/v1/visits/'.$cash['id_visit'].'/proof', [
             'bukti_pembayaran' => UploadedFile::fake()->image('cash-proof.png'),
@@ -161,7 +161,7 @@ class VisitApiTest extends TestCase
 
     public function test_pending_visit_proof_can_be_replaced_and_old_file_is_removed(): void
     {
-        Storage::fake('visit_payment_proofs');
+        $this->fakeStorage('visit_payment_proofs');
         $visit = $this->createVisit('qris');
         $this->asKasir()->post('/api/v1/visits/'.$visit['id_visit'].'/proof', [
             'bukti_pembayaran' => UploadedFile::fake()->image('first.png'),
@@ -187,7 +187,7 @@ class VisitApiTest extends TestCase
 
     public function test_failed_visit_proof_update_cleans_new_file_and_preserves_old_file(): void
     {
-        Storage::fake('visit_payment_proofs');
+        $this->fakeStorage('visit_payment_proofs');
         $visit = $this->createVisit('qris');
         $this->asKasir()->post('/api/v1/visits/'.$visit['id_visit'].'/proof', [
             'bukti_pembayaran' => UploadedFile::fake()->image('existing.png'),

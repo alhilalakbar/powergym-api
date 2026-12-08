@@ -1,21 +1,22 @@
 <?php
 
 use App\Http\Controllers\Api\V1\AuthController;
-use App\Http\Controllers\Api\V1\MasterDataController;
-use Illuminate\Support\Facades\Route;
-use App\Http\Controllers\Api\V1\MembershipPaymentController;
-use App\Http\Controllers\Api\V1\InventoryPurchasingController;
-use App\Http\Controllers\Api\V1\SalesController;
-use App\Http\Controllers\Api\V1\RfidController;
-use App\Http\Controllers\Api\V1\MemberCheckinController;
-use App\Http\Controllers\Api\V1\VisitController;
-use App\Http\Controllers\Api\V1\ReportingController;
-use App\Http\Controllers\Api\V1\PurchasingReportController;
-use App\Http\Controllers\Api\V1\ReportModuleController;
 use App\Http\Controllers\Api\V1\DashboardController;
+use App\Http\Controllers\Api\V1\FcmDeviceTokenController;
+use App\Http\Controllers\Api\V1\InventoryPurchasingController;
+use App\Http\Controllers\Api\V1\LowStockNotificationController;
+use App\Http\Controllers\Api\V1\MasterDataController;
+use App\Http\Controllers\Api\V1\MemberCheckinController;
+use App\Http\Controllers\Api\V1\MembershipPaymentController;
 use App\Http\Controllers\Api\V1\MemberStatusController;
 use App\Http\Controllers\Api\V1\NotificationController;
-use App\Http\Controllers\Api\V1\FcmDeviceTokenController;
+use App\Http\Controllers\Api\V1\PurchasingReportController;
+use App\Http\Controllers\Api\V1\ReportingController;
+use App\Http\Controllers\Api\V1\ReportModuleController;
+use App\Http\Controllers\Api\V1\RfidController;
+use App\Http\Controllers\Api\V1\SalesController;
+use App\Http\Controllers\Api\V1\VisitController;
+use Illuminate\Support\Facades\Route;
 
 Route::prefix('v1')->group(function (): void {
     Route::get('/health', function () {
@@ -39,6 +40,11 @@ Route::prefix('v1')->group(function (): void {
         Route::delete('notifications/device-token', [FcmDeviceTokenController::class, 'revoke']);
         Route::middleware('role:Owner,Admin,Kasir')->get('dashboard', [DashboardController::class, 'show']);
         Route::middleware('role:Owner,Admin')->get('notifications/active', [NotificationController::class, 'active']);
+        Route::middleware('role:Admin')->group(function (): void {
+            Route::get('notifications/stock-minimum', [LowStockNotificationController::class, 'index']);
+            Route::get('notifications/stock-minimum/unread-count', [LowStockNotificationController::class, 'unreadCount']);
+            Route::patch('notifications/stock-minimum/{notification}/read', [LowStockNotificationController::class, 'read'])->whereNumber('notification');
+        });
         Route::middleware('role:Kasir')->get('member-status', [MemberStatusController::class, 'show']);
         Route::middleware('role:Owner,Admin')->group(function (): void {
             Route::get('pengguna', [MasterDataController::class, 'users']);
@@ -121,10 +127,6 @@ Route::prefix('v1')->group(function (): void {
             Route::post('visits/{visit}/cancel', [VisitController::class, 'cancel']);
         });
         Route::middleware('role:Admin,Owner')->group(function (): void {
-            Route::get('stok-awal', [InventoryPurchasingController::class, 'openings']);
-            Route::get('stok-awal/{stock}', [InventoryPurchasingController::class, 'openingDetail']);
-        });
-        Route::middleware('role:Admin,Owner')->group(function (): void {
             Route::get('permintaan-pembelian', [InventoryPurchasingController::class, 'requests']);
             Route::get('permintaan-pembelian/{request}', [InventoryPurchasingController::class, 'request']);
             Route::get('permintaan-pembelian/{request}/documents/{type}', [InventoryPurchasingController::class, 'requestDocument'])->whereIn('type', ['request', 'approval']);
@@ -152,12 +154,6 @@ Route::prefix('v1')->group(function (): void {
             Route::post('pembelian-stok/{purchase}/pay', [InventoryPurchasingController::class, 'payPurchase']);
             Route::post('pembelian-stok/{purchase}/documents/{type}', [InventoryPurchasingController::class, 'uploadDocument']);
             Route::post('pembelian-stok/{purchase}/penerimaan', [InventoryPurchasingController::class, 'receipt']);
-        });
-        Route::middleware('role:Admin')->group(function (): void {
-            Route::post('stok-awal', [InventoryPurchasingController::class, 'opening']);
-            Route::put('stok-awal/{stock}', [InventoryPurchasingController::class, 'updateOpening']);
-            Route::delete('stok-awal/{stock}', [InventoryPurchasingController::class, 'deleteOpening']);
-            Route::post('stok-awal/{stock}/post', [InventoryPurchasingController::class, 'postOpening']);
         });
         Route::middleware('role:Owner')->group(function (): void {
             Route::post('permintaan-pembelian/{request}/keputusan', [InventoryPurchasingController::class, 'decide']);

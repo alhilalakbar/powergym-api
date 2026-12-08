@@ -12,6 +12,10 @@ class MemberSeeder extends Seeder
     {
         $members = [
             [
+                'kode_member' => 'MBR-0001',
+                'nama_member' => 'Samuel Gabe Hutapea',
+            ],
+            [
                 'kode_member' => 'MBR-001',
                 'nama_member' => 'Samuel Gabe Hutapea',
             ],
@@ -149,6 +153,7 @@ class MemberSeeder extends Seeder
 
                 if ($existing === null) {
                     DB::table('members')->insert($data);
+
                     continue;
                 }
 

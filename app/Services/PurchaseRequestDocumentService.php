@@ -93,10 +93,10 @@ class PurchaseRequestDocumentService
     {
         $details = $request->details;
         $hasApproved = $details->contains(
-            fn($detail): bool => (int) ($detail->jumlah_disetujui ?? 0) > 0
+            fn ($detail): bool => (int) ($detail->jumlah_disetujui ?? 0) > 0
         );
         $fullyApproved = $details->every(
-            fn($detail): bool => (int) ($detail->jumlah_disetujui ?? 0) === (int) $detail->jumlah_diminta
+            fn ($detail): bool => (int) ($detail->jumlah_disetujui ?? 0) === (int) $detail->jumlah_diminta
         );
 
         return ! $hasApproved
@@ -120,7 +120,6 @@ class PurchaseRequestDocumentService
         ]);
     }
 
-
     private function date(?CarbonInterface $date, bool $withTime = false): string
     {
         if ($date === null) {
@@ -130,7 +129,7 @@ class PurchaseRequestDocumentService
         $date = $date->copy()->timezone('Asia/Jakarta');
 
         return $withTime
-            ? $date->translatedFormat('d F Y, H.i') . ' WIB'
+            ? $date->translatedFormat('d F Y, H.i').' WIB'
             : $date->translatedFormat('d F Y');
     }
 }

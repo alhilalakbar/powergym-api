@@ -4,7 +4,8 @@ use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
 
-return new class extends Migration {
+return new class extends Migration
+{
     public function up(): void
     {
         Schema::create('idempotency_keys', function (Blueprint $table): void {
@@ -21,5 +22,9 @@ return new class extends Migration {
             $table->foreign('id_pembelian_stok')->references('id_pembelian_stok')->on('pembelian_stok')->restrictOnDelete();
         });
     }
-    public function down(): void { Schema::dropIfExists('idempotency_keys'); }
+
+    public function down(): void
+    {
+        Schema::dropIfExists('idempotency_keys');
+    }
 };

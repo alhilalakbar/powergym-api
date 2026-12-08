@@ -42,6 +42,7 @@ class VisitService
                 'status_pembayaran' => 'berhasil',
                 'waktu_pembayaran_berhasil' => $visit->waktu_pembayaran_berhasil ?? $this->successfulPaymentTimestamp(),
             ]);
+
             return $visit->fresh()->load('pengguna');
         }, 5);
     }
@@ -89,6 +90,7 @@ class VisitService
                 throw new PaymentConflictException('Transaksi visit sudah berstatus terminal.');
             }
             $visit->update(['status_pembayaran' => 'dibatalkan']);
+
             return $visit->fresh()->load('pengguna');
         }, 5);
     }
@@ -97,6 +99,7 @@ class VisitService
     {
         if (str_starts_with($path, 'bukti_pembayaran/pembayaran_visit/')) {
             Storage::disk('visit_payment_proofs')->delete($path);
+
             return;
         }
 
@@ -110,6 +113,7 @@ class VisitService
         $counter = DB::table('counter_kode')->where(['jenis_kode' => 'VIS', 'tanggal_kode' => $date])->lockForUpdate()->firstOrFail();
         $next = $counter->nilai_terakhir + 1;
         DB::table('counter_kode')->where('id_counter_kode', $counter->id_counter_kode)->update(['nilai_terakhir' => $next]);
+
         return 'VIS-'.CarbonImmutable::parse($date)->format('Ymd').'-'.str_pad((string) $next, 4, '0', STR_PAD_LEFT);
     }
 

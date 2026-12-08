@@ -54,6 +54,7 @@ class PurchaseRequestDocumentServiceTest extends TestCase
                 'harga' => 1000,
                 'stok' => 0,
                 'stok_minimum' => 0,
+                'stok_maksimum' => 100,
                 'status_produk' => 'aktif',
             ],
         );

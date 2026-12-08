@@ -2,14 +2,28 @@
 
 namespace App\Http\Controllers\Api\V1;
 
+use App\Exports\ReportExcelExport;
+use App\Exports\ReportPdfExport;
 use App\Http\Controllers\Controller;
-use App\Http\Requests\Api\V1\{ReportComparisonRequest, ReportExportHistoryRequest, ReportExportRequest, ReportPeriodRequest, ReportProductRequest, ReportTransactionRequest, ReportTrendRequest};
-use App\Http\Resources\{ReportExportResource, ReportResource, ReportTransactionResource};
+use App\Http\Requests\Api\V1\ReportComparisonRequest;
+use App\Http\Requests\Api\V1\ReportExportHistoryRequest;
+use App\Http\Requests\Api\V1\ReportExportRequest;
+use App\Http\Requests\Api\V1\ReportPeriodRequest;
+use App\Http\Requests\Api\V1\ReportProductRequest;
+use App\Http\Requests\Api\V1\ReportTransactionRequest;
+use App\Http\Requests\Api\V1\ReportTrendRequest;
+use App\Http\Resources\ReportExportResource;
+use App\Http\Resources\ReportResource;
+use App\Http\Resources\ReportTransactionResource;
+use App\Models\PembayaranMembership;
+use App\Models\Penjualan;
+use App\Models\ReportExport;
+use App\Models\Visit;
 use App\Services\ReportingService;
 use App\Support\ApiResponse;
-use App\Exports\{ReportExcelExport, ReportPdfExport};
-use App\Models\{PembayaranMembership, Penjualan, ReportExport, Visit};
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\Storage;
+use Maatwebsite\Excel\Facades\Excel;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class ReportingController extends Controller
@@ -40,7 +54,7 @@ class ReportingController extends Controller
             $request->has('page') || $request->has('per_page') ? $request->integer('page', 1) : null,
             $request->integer('per_page', 20),
         );
-        if ($paginator instanceof \Illuminate\Contracts\Pagination\LengthAwarePaginator) {
+        if ($paginator instanceof LengthAwarePaginator) {
             return ApiResponse::success('Analisis produk berhasil diambil', ReportResource::collection($paginator->items()), [
                 'current_page' => $paginator->currentPage(),
                 'per_page' => $paginator->perPage(),
@@ -48,6 +62,7 @@ class ReportingController extends Controller
                 'last_page' => $paginator->lastPage(),
             ]);
         }
+
         return ApiResponse::success('Analisis produk berhasil diambil', ReportResource::collection($paginator));
     }
 
@@ -118,7 +133,7 @@ class ReportingController extends Controller
         );
         $response = $format === 'pdf'
             ? (new ReportPdfExport($data, $request->user()->nama_lengkap, now('Asia/Jakarta')->format('d-m-Y H:i:s')))->response()
-            : \Maatwebsite\Excel\Facades\Excel::download(new ReportExcelExport($data), 'laporan-power-gym.xlsx');
+            : Excel::download(new ReportExcelExport($data), 'laporan-power-gym.xlsx');
 
         ReportExport::create([
             'id_pengguna' => $request->user()->id_pengguna,

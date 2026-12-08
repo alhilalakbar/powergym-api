@@ -5,7 +5,8 @@ use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
-return new class extends Migration {
+return new class extends Migration
+{
     public function up(): void
     {
         Schema::create('detail_penerimaan_pembelian', function (Blueprint $table): void {
@@ -21,8 +22,12 @@ return new class extends Migration {
             $table->foreign('id_detail_pembelian_stok', 'fk_detail_penerimaan_detail_pembelian')->references('id_detail_pembelian_stok')->on('detail_pembelian_stok')->cascadeOnUpdate()->restrictOnDelete();
             $table->foreign('id_penerimaan', 'fk_detail_penerimaan_header')->references('id_penerimaan')->on('penerimaan_pembelian')->cascadeOnUpdate()->restrictOnDelete();
         });
-        DB::statement("ALTER TABLE `detail_penerimaan_pembelian` ADD CONSTRAINT `chk_detail_penerimaan_jumlah` CHECK (jumlah >= 0);");
-        DB::statement("ALTER TABLE `detail_penerimaan_pembelian` ADD CONSTRAINT `chk_detail_penerimaan_qty_tersisa` CHECK (qty_tersisa >= 0 AND qty_tersisa <= jumlah);");
+        DB::statement('ALTER TABLE `detail_penerimaan_pembelian` ADD CONSTRAINT `chk_detail_penerimaan_jumlah` CHECK (jumlah >= 0);');
+        DB::statement('ALTER TABLE `detail_penerimaan_pembelian` ADD CONSTRAINT `chk_detail_penerimaan_qty_tersisa` CHECK (qty_tersisa >= 0 AND qty_tersisa <= jumlah);');
     }
-    public function down(): void { Schema::dropIfExists('detail_penerimaan_pembelian'); }
+
+    public function down(): void
+    {
+        Schema::dropIfExists('detail_penerimaan_pembelian');
+    }
 };

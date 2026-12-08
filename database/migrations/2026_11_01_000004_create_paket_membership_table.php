@@ -5,7 +5,8 @@ use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
-return new class extends Migration {
+return new class extends Migration
+{
     public function up(): void
     {
         Schema::create('paket_membership', function (Blueprint $table): void {
@@ -18,8 +19,12 @@ return new class extends Migration {
             $table->primary('id_paket_membership');
             $table->unique('kode_paket_membership', 'uq_paket_membership_kode');
         });
-        DB::statement("ALTER TABLE `paket_membership` ADD CONSTRAINT `chk_paket_durasi` CHECK (durasi > 0);");
-        DB::statement("ALTER TABLE `paket_membership` ADD CONSTRAINT `chk_paket_harga` CHECK (harga >= 0);");
+        DB::statement('ALTER TABLE `paket_membership` ADD CONSTRAINT `chk_paket_durasi` CHECK (durasi > 0);');
+        DB::statement('ALTER TABLE `paket_membership` ADD CONSTRAINT `chk_paket_harga` CHECK (harga >= 0);');
     }
-    public function down(): void { Schema::dropIfExists('paket_membership'); }
+
+    public function down(): void
+    {
+        Schema::dropIfExists('paket_membership');
+    }
 };

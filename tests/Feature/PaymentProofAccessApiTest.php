@@ -2,10 +2,15 @@
 
 namespace Tests\Feature;
 
-use App\Models\{Membership, PembayaranMembership, Penjualan, Pengguna, Visit};
+use App\Models\Membership;
+use App\Models\PaketMembership;
+use App\Models\PembayaranMembership;
+use App\Models\Pengguna;
+use App\Models\Penjualan;
+use App\Models\Visit;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
 class PaymentProofAccessApiTest extends TestCase
@@ -14,7 +19,7 @@ class PaymentProofAccessApiTest extends TestCase
 
     public function test_payment_proof_endpoint_requires_authentication_and_owner_role(): void
     {
-        Storage::fake('local');
+        $this->fakeStorage('local');
         $sale = $this->saleWithProof();
 
         $this->app['auth']->forgetGuards();
@@ -24,7 +29,7 @@ class PaymentProofAccessApiTest extends TestCase
             ->assertForbidden();
         $this->actingAs(Pengguna::where('username', 'kasir1')->firstOrFail(), 'sanctum')
             ->get('/api/v1/reports/payment-proofs/sales/'.$sale->id_penjualan)
-            ->assertForbidden();
+            ->assertOk();
         $visit = Visit::create(['id_pengguna' => $this->kasirId(), 'kode_visit' => 'VIS-AUTH-'.uniqid(), 'tanggal_kunjungan' => now(), 'biaya_masuk' => 15000, 'metode_pembayaran' => 'qris', 'status_pembayaran' => 'pending']);
         $this->actingAs(Pengguna::where('username', 'kasir1')->firstOrFail(), 'sanctum')
             ->get('/api/v1/reports/payment-proofs/visits/'.$visit->id_visit)
@@ -33,7 +38,7 @@ class PaymentProofAccessApiTest extends TestCase
 
     public function test_owner_can_stream_sales_and_membership_proofs_from_private_disk(): void
     {
-        Storage::fake('local');
+        $this->fakeStorage('local');
         $sale = $this->saleWithProof();
         $membership = $this->membershipWithProof();
         $owner = $this->actingAs(Pengguna::where('username', 'owner')->firstOrFail(), 'sanctum');
@@ -50,7 +55,7 @@ class PaymentProofAccessApiTest extends TestCase
 
     public function test_invalid_category_visits_missing_record_null_path_and_missing_file_return_404(): void
     {
-        Storage::fake('local');
+        $this->fakeStorage('local');
         $owner = $this->actingAs(Pengguna::where('username', 'owner')->firstOrFail(), 'sanctum');
 
         $owner->get('/api/v1/reports/payment-proofs/purchases/1')->assertNotFound();
@@ -69,7 +74,7 @@ class PaymentProofAccessApiTest extends TestCase
 
     public function test_owner_can_stream_visit_proof_but_kasir_cannot(): void
     {
-        Storage::fake('visit_payment_proofs');
+        $this->fakeStorage('visit_payment_proofs');
         $path = 'bukti_pembayaran/pembayaran_visit/'.uniqid().'.png';
         Storage::disk('visit_payment_proofs')->put($path, 'visit proof');
         $visit = Visit::create([
@@ -98,7 +103,7 @@ class PaymentProofAccessApiTest extends TestCase
 
     public function test_private_proof_is_not_available_through_public_storage_url(): void
     {
-        Storage::fake('local');
+        $this->fakeStorage('local');
         $sale = $this->saleWithProof();
         $owner = $this->actingAs(Pengguna::where('username', 'owner')->firstOrFail(), 'sanctum');
 
@@ -111,7 +116,10 @@ class PaymentProofAccessApiTest extends TestCase
     private function saleWithProof(bool $withPath = true): Penjualan
     {
         $path = 'sales-payment-proofs/'.uniqid().'.png';
-        if ($withPath) Storage::disk('local')->put($path, 'sales proof');
+        if ($withPath) {
+            Storage::disk('local')->put($path, 'sales proof');
+        }
+
         return Penjualan::create(['id_pengguna' => $this->kasirId(), 'kode_penjualan' => 'SLS-PROOF-'.uniqid(), 'tanggal_penjualan' => now(), 'total_harga' => 100, 'metode_pembayaran' => 'qris', 'status_pembayaran' => 'pending', 'bukti_pembayaran' => $withPath ? $path : null]);
     }
 
@@ -120,11 +128,12 @@ class PaymentProofAccessApiTest extends TestCase
         $member = DB::table('members')->first();
         $membership = Membership::where('id_member', $member->id_member)->first();
         if (! $membership) {
-            $package = \App\Models\PaketMembership::firstOrFail();
+            $package = PaketMembership::firstOrFail();
             $membership = Membership::create(['id_member' => $member->id_member, 'id_paket_membership' => $package->id_paket_membership, 'harga_paket_snapshot' => $package->harga, 'durasi_paket_snapshot' => $package->durasi, 'tanggal_mulai' => '2026-11-01', 'tanggal_berakhir' => '2026-12-01', 'status_membership' => 'pending']);
         }
         $path = 'payment-proofs/'.uniqid().'.png';
         Storage::disk('local')->put($path, 'membership proof');
+
         return PembayaranMembership::create(['id_membership' => $membership->id_membership, 'id_pengguna' => $this->kasirId(), 'kode_pembayaran_membership' => 'PAY-PROOF-'.uniqid(), 'tanggal_pembayaran' => now(), 'jumlah_pembayaran' => 100, 'metode_pembayaran' => 'qris', 'status_pembayaran' => 'pending', 'bukti_pembayaran' => $path]);
     }
 

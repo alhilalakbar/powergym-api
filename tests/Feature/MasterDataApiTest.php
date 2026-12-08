@@ -2,11 +2,17 @@
 
 namespace Tests\Feature;
 
-use App\Models\{KategoriProduk, Member, PaketMembership, Pengguna, Produk, Role, SupplierProduk};
+use App\Models\KategoriProduk;
+use App\Models\Member;
+use App\Models\PaketMembership;
+use App\Models\Pengguna;
+use App\Models\Produk;
+use App\Models\Role;
+use App\Models\SupplierProduk;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Hash;
 use Tests\TestCase;
 
 class MasterDataApiTest extends TestCase
@@ -150,8 +156,8 @@ class MasterDataApiTest extends TestCase
         $categoryB = KategoriProduk::create(['nama_kategori' => 'AA Sort Category '.uniqid(), 'status_kategori' => 'aktif']);
         $memberA = Member::create(['kode_member' => 'MBR-9998', 'nama_member' => 'Sort Member A', 'tanggal_daftar' => '2026-11-01', 'status_member' => 'aktif']);
         $memberB = Member::create(['kode_member' => 'MBR-9997', 'nama_member' => 'Sort Member B', 'tanggal_daftar' => '2026-11-01', 'status_member' => 'aktif']);
-        $productA = Produk::create(['id_kategori_produk' => $categoryA->id_kategori_produk, 'kode_produk' => 'PRD-9998', 'nama_produk' => 'Sort Product A', 'harga' => 100, 'stok' => 0, 'stok_minimum' => 0, 'status_produk' => 'aktif']);
-        $productB = Produk::create(['id_kategori_produk' => $categoryB->id_kategori_produk, 'kode_produk' => 'PRD-9997', 'nama_produk' => 'Sort Product B', 'harga' => 100, 'stok' => 0, 'stok_minimum' => 0, 'status_produk' => 'aktif']);
+        $productA = Produk::create(['id_kategori_produk' => $categoryA->id_kategori_produk, 'kode_produk' => 'PRD-9998', 'nama_produk' => 'Sort Product A', 'harga' => 100, 'stok' => 0, 'stok_minimum' => 0, 'stok_maksimum' => 100, 'status_produk' => 'aktif']);
+        $productB = Produk::create(['id_kategori_produk' => $categoryB->id_kategori_produk, 'kode_produk' => 'PRD-9997', 'nama_produk' => 'Sort Product B', 'harga' => 100, 'stok' => 0, 'stok_minimum' => 0, 'stok_maksimum' => 100, 'status_produk' => 'aktif']);
         $supplierA = SupplierProduk::create(['kode_supplier_produk' => 'SUP-9998', 'nama_supplier' => 'Sort Supplier A', 'status_supplier' => 'aktif']);
         $supplierB = SupplierProduk::create(['kode_supplier_produk' => 'SUP-9997', 'nama_supplier' => 'Sort Supplier B', 'status_supplier' => 'aktif']);
         $packageA = PaketMembership::create(['kode_paket_membership' => 'PKT-9998', 'nama_paket_membership' => 'Sort Package A', 'durasi' => 1, 'harga' => 100, 'status_paket' => 'aktif']);
@@ -315,11 +321,18 @@ class MasterDataApiTest extends TestCase
     public function test_package_code_counter_rolls_back_when_persistence_fails(): void
     {
         $before = (int) (DB::table('counter_kode')->where(['jenis_kode' => 'PKT', 'tanggal_kode' => '1970-01-01'])->value('nilai_terakhir') ?? 0);
-        Event::listen('eloquent.created: '.PaketMembership::class, static function (): void { throw new \RuntimeException('simulated package persistence failure'); });
-        try { $this->asAdmin()->postJson('/api/v1/paket-membership', ['nama_paket_membership' => 'Rollback Package', 'durasi' => 1, 'harga' => 100, 'status_paket' => 'aktif'])->assertServerError(); } finally { Event::forget('eloquent.created: '.PaketMembership::class); }
+        $existingMaximum = (int) PaketMembership::where('kode_paket_membership', 'like', 'PKT-%')->max(DB::raw("CAST(SUBSTRING_INDEX(kode_paket_membership, '-', -1) AS UNSIGNED)"));
+        Event::listen('eloquent.created: '.PaketMembership::class, static function (): void {
+            throw new \RuntimeException('simulated package persistence failure');
+        });
+        try {
+            $this->asAdmin()->postJson('/api/v1/paket-membership', ['nama_paket_membership' => 'Rollback Package', 'durasi' => 1, 'harga' => 100, 'status_paket' => 'aktif'])->assertServerError();
+        } finally {
+            Event::forget('eloquent.created: '.PaketMembership::class);
+        }
         $this->assertSame($before, (int) (DB::table('counter_kode')->where(['jenis_kode' => 'PKT', 'tanggal_kode' => '1970-01-01'])->value('nilai_terakhir') ?? 0));
         $created = $this->asAdmin()->postJson('/api/v1/paket-membership', ['nama_paket_membership' => 'After Rollback', 'durasi' => 1, 'harga' => 100, 'status_paket' => 'aktif'])->assertCreated();
-        $this->assertSame('PKT-'.str_pad((string) ($before + 1), 4, '0', STR_PAD_LEFT), $created->json('data.kode_paket_membership'));
+        $this->assertSame('PKT-'.str_pad((string) (max($before, $existingMaximum) + 1), 4, '0', STR_PAD_LEFT), $created->json('data.kode_paket_membership'));
     }
 
     public function test_category_crud_and_existing_product_relationship_is_preserved(): void
@@ -345,9 +358,9 @@ class MasterDataApiTest extends TestCase
         $this->asAdmin()->getJson('/api/v1/produk?id_kategori_produk='.$product->id_kategori_produk.'&status_produk='.$product->status_produk.'&search='.urlencode($product->kode_produk))->assertOk()->assertJsonFragment(['id_produk' => $product->id_produk]);
         $this->asAdmin()->getJson('/api/v1/produk/'.$product->id_produk)->assertOk();
         $originalStock = $product->stok;
-        $this->asAdmin()->putJson('/api/v1/produk/'.$product->id_produk, ['nama_produk' => 'Updated Product', 'stok' => $originalStock + 999])->assertOk()->assertJsonPath('data.stok', $originalStock);
+        $this->asAdmin()->putJson('/api/v1/produk/'.$product->id_produk, ['nama_produk' => 'Updated Product', 'stok' => $originalStock + 999])->assertUnprocessable();
         $this->assertSame($originalStock, Produk::findOrFail($product->id_produk)->stok);
-        $created = $this->asAdmin()->postJson('/api/v1/produk', ['id_kategori_produk' => $product->id_kategori_produk, 'nama_produk' => 'Created Product', 'harga' => 10, 'stok' => 100, 'stok_minimum' => 1, 'status_produk' => 'aktif'])->assertCreated()->assertJsonPath('data.stok', 0);
+        $created = $this->asAdmin()->postJson('/api/v1/produk', ['id_kategori_produk' => $product->id_kategori_produk, 'nama_produk' => 'Created Product', 'harga' => 10, 'stok' => 100, 'stok_minimum' => 1, 'stok_maksimum' => 100, 'status_produk' => 'aktif'])->assertCreated()->assertJsonPath('data.stok', 100);
         $this->assertMatchesRegularExpression('/^PRD-\d{4}$/', $created->json('data.kode_produk'));
         $this->asAdmin()->getJson('/api/v1/produk/99999999')->assertNotFound();
     }
@@ -375,7 +388,9 @@ class MasterDataApiTest extends TestCase
         $this->asAdmin()->putJson('/api/v1/supplier/'.$id, ['nomor_telepon' => '08123456789', 'alamat_supplier' => 'Bandung'])->assertOk();
         $this->asAdmin()->postJson('/api/v1/supplier', ['kode_supplier_produk' => $code, 'nama_supplier' => 'Duplicate', 'status_supplier' => 'aktif'])->assertUnprocessable();
         $existing = DB::table('pembelian_stok')->first();
-        if ($existing) $this->assertNotNull(DB::table('supplier_produk')->where('id_supplier_produk', $existing->id_supplier_produk)->first());
+        if ($existing) {
+            $this->assertNotNull(DB::table('supplier_produk')->where('id_supplier_produk', $existing->id_supplier_produk)->first());
+        }
         $this->asAdmin()->getJson('/api/v1/supplier/99999999')->assertNotFound();
     }
 
@@ -390,7 +405,9 @@ class MasterDataApiTest extends TestCase
 
     public function test_recycle_bin_deactivate_search_filter_restore_and_preserve_identity(): void
     {
-        $product = Produk::firstOrFail(); $id = $product->id_produk; $code = $product->kode_produk;
+        $product = Produk::firstOrFail();
+        $id = $product->id_produk;
+        $code = $product->kode_produk;
         $this->asAdmin()->postJson('/api/v1/produk/'.$id.'/deactivate')->assertOk();
         $this->asAdmin()->getJson('/api/v1/produk?search='.urlencode($code).'&status_produk=aktif')->assertJsonMissing(['id_produk' => $id]);
         $bin = $this->asAdmin()->getJson('/api/v1/recycle-bin?type=produk&search='.$code)->assertOk();
@@ -402,7 +419,9 @@ class MasterDataApiTest extends TestCase
     public function test_recycle_bin_authorization_is_enforced_by_type(): void
     {
         $this->asKasir()->getJson('/api/v1/recycle-bin?type=member')->assertForbidden();
-        foreach (['kategori', 'produk', 'supplier', 'paket', 'member'] as $type) $this->asKasir()->postJson('/api/v1/recycle-bin/'.$type.'/1/restore')->assertForbidden();
+        foreach (['kategori', 'produk', 'supplier', 'paket', 'member'] as $type) {
+            $this->asKasir()->postJson('/api/v1/recycle-bin/'.$type.'/1/restore')->assertForbidden();
+        }
         $this->asOwner()->getJson('/api/v1/recycle-bin')->assertOk();
         $this->asAdmin()->getJson('/api/v1/recycle-bin')->assertOk();
     }
@@ -420,10 +439,16 @@ class MasterDataApiTest extends TestCase
         $category = KategoriProduk::firstOrFail();
         $before = (int) (DB::table('counter_kode')->where(['jenis_kode' => 'PRD', 'tanggal_kode' => '1970-01-01'])->value('nilai_terakhir') ?? 0);
         $existingMaximum = (int) Produk::where('kode_produk', 'like', 'PRD-%')->max(DB::raw("CAST(SUBSTRING_INDEX(kode_produk, '-', -1) AS UNSIGNED)"));
-        Event::listen('eloquent.created: '.Produk::class, static function (): void { throw new \RuntimeException('simulated product persistence failure'); });
-        try { $this->asAdmin()->postJson('/api/v1/produk', ['id_kategori_produk' => $category->id_kategori_produk, 'nama_produk' => 'Rollback Product', 'harga' => 10, 'stok_minimum' => 1, 'status_produk' => 'aktif'])->assertServerError(); } finally { Event::forget('eloquent.created: '.Produk::class); }
+        Event::listen('eloquent.created: '.Produk::class, static function (): void {
+            throw new \RuntimeException('simulated product persistence failure');
+        });
+        try {
+            $this->asAdmin()->postJson('/api/v1/produk', ['id_kategori_produk' => $category->id_kategori_produk, 'nama_produk' => 'Rollback Product', 'harga' => 10, 'stok_minimum' => 1, 'stok_maksimum' => 100, 'status_produk' => 'aktif'])->assertServerError();
+        } finally {
+            Event::forget('eloquent.created: '.Produk::class);
+        }
         $this->assertSame($before, (int) (DB::table('counter_kode')->where(['jenis_kode' => 'PRD', 'tanggal_kode' => '1970-01-01'])->value('nilai_terakhir') ?? 0));
-        $created = $this->asAdmin()->postJson('/api/v1/produk', ['id_kategori_produk' => $category->id_kategori_produk, 'nama_produk' => 'After Rollback', 'harga' => 10, 'stok_minimum' => 1, 'status_produk' => 'aktif'])->assertCreated();
+        $created = $this->asAdmin()->postJson('/api/v1/produk', ['id_kategori_produk' => $category->id_kategori_produk, 'nama_produk' => 'After Rollback', 'harga' => 10, 'stok_minimum' => 1, 'stok_maksimum' => 100, 'status_produk' => 'aktif'])->assertCreated();
         $this->assertSame('PRD-'.str_pad((string) (max($before, $existingMaximum) + 1), 4, '0', STR_PAD_LEFT), $created->json('data.kode_produk'));
     }
 
@@ -431,8 +456,14 @@ class MasterDataApiTest extends TestCase
     {
         $before = (int) (DB::table('counter_kode')->where(['jenis_kode' => 'SUP', 'tanggal_kode' => '1970-01-01'])->value('nilai_terakhir') ?? 0);
         $existingMaximum = (int) SupplierProduk::where('kode_supplier_produk', 'like', 'SUP-%')->max(DB::raw("CAST(SUBSTRING_INDEX(kode_supplier_produk, '-', -1) AS UNSIGNED)"));
-        Event::listen('eloquent.created: '.SupplierProduk::class, static function (): void { throw new \RuntimeException('simulated supplier persistence failure'); });
-        try { $this->asAdmin()->postJson('/api/v1/supplier', ['nama_supplier' => 'Rollback Supplier', 'status_supplier' => 'aktif'])->assertServerError(); } finally { Event::forget('eloquent.created: '.SupplierProduk::class); }
+        Event::listen('eloquent.created: '.SupplierProduk::class, static function (): void {
+            throw new \RuntimeException('simulated supplier persistence failure');
+        });
+        try {
+            $this->asAdmin()->postJson('/api/v1/supplier', ['nama_supplier' => 'Rollback Supplier', 'status_supplier' => 'aktif'])->assertServerError();
+        } finally {
+            Event::forget('eloquent.created: '.SupplierProduk::class);
+        }
         $this->assertSame($before, (int) (DB::table('counter_kode')->where(['jenis_kode' => 'SUP', 'tanggal_kode' => '1970-01-01'])->value('nilai_terakhir') ?? 0));
         $created = $this->asAdmin()->postJson('/api/v1/supplier', ['nama_supplier' => 'After Rollback', 'status_supplier' => 'aktif'])->assertCreated();
         $this->assertSame('SUP-'.str_pad((string) (max($before, $existingMaximum) + 1), 4, '0', STR_PAD_LEFT), $created->json('data.kode_supplier_produk'));
@@ -444,11 +475,18 @@ class MasterDataApiTest extends TestCase
         $existingMaximum = (int) Member::where('kode_member', 'like', 'MBR-%')->max(DB::raw("CAST(SUBSTRING_INDEX(kode_member, '-', -1) AS UNSIGNED)"));
         $failOnce = true;
         Event::listen('eloquent.created: '.Member::class, static function () use (&$failOnce): void {
-            if (! $failOnce) return;
+            if (! $failOnce) {
+                return;
+            }
             $failOnce = false;
             throw new \RuntimeException('simulated member persistence failure');
         });
-        try { $this->asKasir()->postJson('/api/v1/members', ['nama_member' => 'Rollback Member'])->assertServerError(); } finally { Event::forget('eloquent.created: '.Member::class); Member::flushEventListeners(); }
+        try {
+            $this->asKasir()->postJson('/api/v1/members', ['nama_member' => 'Rollback Member'])->assertServerError();
+        } finally {
+            Event::forget('eloquent.created: '.Member::class);
+            Member::flushEventListeners();
+        }
         $this->assertSame($before, (int) (DB::table('counter_kode')->where(['jenis_kode' => 'MBR', 'tanggal_kode' => '1970-01-01'])->value('nilai_terakhir') ?? 0));
         $created = $this->asKasir()->postJson('/api/v1/members', ['nama_member' => 'After Rollback'])->assertCreated();
         $this->assertSame('MBR-'.str_pad((string) (max($before, $existingMaximum) + 1), 4, '0', STR_PAD_LEFT), $created->json('data.kode_member'));
@@ -456,7 +494,9 @@ class MasterDataApiTest extends TestCase
 
     public function test_all_master_data_endpoints_require_authentication(): void
     {
-        foreach (['pengguna', 'members', 'paket-membership', 'kategori-produk', 'produk', 'supplier'] as $path) $this->getJson('/api/v1/'.$path)->assertUnauthorized();
+        foreach (['pengguna', 'members', 'paket-membership', 'kategori-produk', 'produk', 'supplier'] as $path) {
+            $this->getJson('/api/v1/'.$path)->assertUnauthorized();
+        }
     }
 
     public function test_roles_cannot_access_another_module(): void
@@ -499,7 +539,18 @@ class MasterDataApiTest extends TestCase
         $this->asKasir()->getJson('/api/v1/recycle-bin')->assertForbidden();
     }
 
-    private function asOwner(): self { return $this->actingAs(Pengguna::where('username', 'owner')->firstOrFail(), 'sanctum'); }
-    private function asAdmin(): self { return $this->actingAs(Pengguna::where('username', 'admin1')->firstOrFail(), 'sanctum'); }
-    private function asKasir(): self { return $this->actingAs(Pengguna::where('username', 'kasir1')->firstOrFail(), 'sanctum'); }
+    private function asOwner(): self
+    {
+        return $this->actingAs(Pengguna::where('username', 'owner')->firstOrFail(), 'sanctum');
+    }
+
+    private function asAdmin(): self
+    {
+        return $this->actingAs(Pengguna::where('username', 'admin1')->firstOrFail(), 'sanctum');
+    }
+
+    private function asKasir(): self
+    {
+        return $this->actingAs(Pengguna::where('username', 'kasir1')->firstOrFail(), 'sanctum');
+    }
 }

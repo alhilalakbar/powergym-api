@@ -2,15 +2,15 @@
 
 namespace App\Http\Controllers\Api\V1;
 
+use App\Exports\PurchasingReportExcelExport;
+use App\Exports\PurchasingReportPdfExport;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\V1\PurchasingReportIndexRequest;
 use App\Http\Resources\PurchasingReportResource;
 use App\Models\PembelianStok;
 use App\Services\PurchasingReportService;
 use App\Support\ApiResponse;
-use App\Exports\{PurchasingReportExcelExport, PurchasingReportPdfExport};
 use Maatwebsite\Excel\Facades\Excel;
-use Symfony\Component\HttpFoundation\Response;
 
 class PurchasingReportController extends Controller
 {
@@ -19,6 +19,7 @@ class PurchasingReportController extends Controller
     public function index(PurchasingReportIndexRequest $request)
     {
         $paginator = $this->service->list($request->validated());
+
         return ApiResponse::success('Laporan pembelian stok berhasil diambil', PurchasingReportResource::collection($paginator->items()), [
             'current_page' => $paginator->currentPage(),
             'per_page' => $paginator->perPage(),
@@ -37,6 +38,7 @@ class PurchasingReportController extends Controller
         $data = $request->validated();
         $rows = $this->service->exportRows($data);
         $payload = ['period' => ['start' => $data['date_from'] ?? null, 'end' => $data['date_to'] ?? null], 'rows' => $rows];
+
         return $format === 'pdf'
             ? (new PurchasingReportPdfExport($payload, $request->user()->nama_lengkap, now('Asia/Jakarta')->format('d-m-Y H:i:s')))->response()
             : Excel::download(new PurchasingReportExcelExport($rows), 'laporan-pembelian-stok.xlsx');

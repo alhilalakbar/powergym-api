@@ -2,8 +2,8 @@
 
 namespace Tests\Feature;
 
-use App\Models\PermintaanPembelian;
 use App\Models\Pengguna;
+use App\Models\PermintaanPembelian;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -15,8 +15,11 @@ class ActiveNotificationApiTest extends TestCase
     use DatabaseTransactions;
 
     private Pengguna $owner;
+
     private Pengguna $admin;
+
     private Pengguna $otherAdmin;
+
     private Pengguna $kasir;
 
     protected function setUp(): void

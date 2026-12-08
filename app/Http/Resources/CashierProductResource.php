@@ -17,6 +17,7 @@ class CashierProductResource extends JsonResource
             'harga' => $this->harga,
             'stok' => $this->stok,
             'stok_minimum' => $this->stok_minimum,
+            'stok_maksimum' => $this->stok_maksimum,
             'status_produk' => $this->status_produk,
             'kategori' => $this->whenLoaded('kategori', fn (): array => [
                 'id_kategori_produk' => $this->kategori->id_kategori_produk,

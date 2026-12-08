@@ -7,7 +7,10 @@ use Illuminate\Validation\Validator;
 
 class IndexMemberCheckinRequest extends FormRequest
 {
-    public function authorize(): bool { return true; }
+    public function authorize(): bool
+    {
+        return true;
+    }
 
     public function rules(): array
     {

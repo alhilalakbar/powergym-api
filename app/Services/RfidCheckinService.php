@@ -3,7 +3,10 @@
 namespace App\Services;
 
 use App\Exceptions\RfidConflictException;
-use App\Models\{Member, MemberCheckin, RfidCard};
+use App\Models\Member;
+use App\Models\MemberCheckin;
+use App\Models\Membership;
+use App\Models\RfidCard;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
@@ -16,7 +19,7 @@ class RfidCheckinService
      * This method performs no writes. The check-in mutation still repeats the
      * same resolution inside its transaction before inserting a record.
      *
-     * @return array{card: RfidCard, member: Member, membership: \App\Models\Membership, last_checkin: ?MemberCheckin}
+     * @return array{card: RfidCard, member: Member, membership: Membership, last_checkin: ?MemberCheckin}
      */
     public function preview(string $uid): array
     {
@@ -84,12 +87,13 @@ class RfidCheckinService
                 'kode_member_checkins' => $this->nextCode($now),
                 'tanggal_checkin' => $now,
             ]);
+
             return $checkin->fresh()->load(['member', 'rfidCard', 'pengguna']);
         }, 3);
     }
 
     /**
-     * @return array{card: RfidCard, member: Member, membership: \App\Models\Membership, last_checkin: ?MemberCheckin}
+     * @return array{card: RfidCard, member: Member, membership: Membership, last_checkin: ?MemberCheckin}
      */
     private function resolveEligibility(string $uid, ?Member $lockedMember = null, ?RfidCard $lockedCard = null, bool $lockLastCheckin = false): array
     {
@@ -149,6 +153,7 @@ class RfidCheckinService
         $lastValue = max((int) $counter->nilai_terakhir, (int) $existingMaximum);
         $next = $lastValue + 1;
         DB::table('counter_kode')->where('id_counter_kode', $counter->id_counter_kode)->update(['nilai_terakhir' => $next]);
+
         return 'CHK-'.$now->format('Ymd').'-'.str_pad((string) $next, 4, '0', STR_PAD_LEFT);
     }
 }

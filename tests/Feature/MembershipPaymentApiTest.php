@@ -2,12 +2,18 @@
 
 namespace Tests\Feature;
 
-use App\Models\{Member, Membership, PaketMembership, PembayaranMembership, Pengguna, RfidCard};
+use App\Models\Member;
+use App\Models\Membership;
+use App\Models\PaketMembership;
+use App\Models\PembayaranMembership;
+use App\Models\Pengguna;
+use App\Models\RfidCard;
+use App\Services\MembershipPaymentService;
+use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Http\UploadedFile;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Event;
-use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
 class MembershipPaymentApiTest extends TestCase
@@ -107,7 +113,7 @@ class MembershipPaymentApiTest extends TestCase
     public function test_membership_payment_and_activation_are_atomic(): void
     {
         $member = Member::whereDoesntHave('memberships')->whereDoesntHave('rfidCards')->firstOrFail();
-        $package = PaketMembership::where('kode_paket_membership', 'BULANAN')->firstOrFail();
+        $package = PaketMembership::where('kode_paket_membership', 'PKT-0001')->firstOrFail();
 
         $membership = $this->asKasir()->postJson('/api/v1/memberships', ['id_member' => $member->id_member, 'id_paket_membership' => $package->id_paket_membership])->assertCreated()->json('data');
         $this->assertSame('pending', $membership['status_membership']);
@@ -129,7 +135,7 @@ class MembershipPaymentApiTest extends TestCase
 
     public function test_qris_requires_private_proof_and_supports_cancel_and_terminal_lock(): void
     {
-        Storage::fake('membership_payment_proofs');
+        $this->fakeStorage('membership_payment_proofs');
         $member = Member::whereDoesntHave('memberships')->whereDoesntHave('rfidCards')->firstOrFail();
         $package = PaketMembership::firstOrFail();
         $membership = Membership::create(['id_member' => $member->id_member, 'id_paket_membership' => $package->id_paket_membership, 'harga_paket_snapshot' => $package->harga, 'durasi_paket_snapshot' => $package->durasi, 'tanggal_mulai' => now()->toDateString(), 'tanggal_berakhir' => now()->toDateString(), 'status_membership' => 'pending']);
@@ -145,7 +151,7 @@ class MembershipPaymentApiTest extends TestCase
     public function test_renewal_preserves_history_and_does_not_charge_rfid_fee(): void
     {
         $member = Member::where('kode_member', 'MBR-0001')->firstOrFail();
-        $package = PaketMembership::where('kode_paket_membership', 'BULANAN')->firstOrFail();
+        $package = PaketMembership::where('kode_paket_membership', 'PKT-0001')->firstOrFail();
         RfidCard::create(['id_member' => $member->id_member, 'uuid_kartu' => 'TEST-RENEWAL-'.uniqid(), 'tanggal_terbit' => now(), 'status_kartu' => 'aktif']);
         $membership = $this->asKasir()->postJson('/api/v1/memberships', ['id_member' => $member->id_member, 'id_paket_membership' => $package->id_paket_membership])->assertCreated()->json('data');
         $payment = $this->asKasir()->postJson('/api/v1/payments', ['id_membership' => $membership['id_membership'], 'metode_pembayaran' => 'tunai'])->assertCreated()->json('data');
@@ -261,6 +267,7 @@ class MembershipPaymentApiTest extends TestCase
     {
         $member = Member::where('kode_member', 'MBR-0001')->firstOrFail();
         $package = PaketMembership::firstOrFail();
+        Membership::where('id_member', $member->id_member)->delete();
         foreach ([['2026-09-01', '2026-10-01'], ['2026-10-01', '2026-11-01']] as [$start, $end]) {
             Membership::create(['id_member' => $member->id_member, 'id_paket_membership' => $package->id_paket_membership, 'harga_paket_snapshot' => $package->harga, 'durasi_paket_snapshot' => $package->durasi, 'tanggal_mulai' => $start, 'tanggal_berakhir' => $end, 'status_membership' => 'aktif']);
         }
@@ -278,8 +285,8 @@ class MembershipPaymentApiTest extends TestCase
     public function test_snapshot_and_renewal_boundaries_use_snapshot_duration(): void
     {
         $member = Member::whereDoesntHave('memberships')->firstOrFail();
-        $package = PaketMembership::where('kode_paket_membership', 'BULANAN')->firstOrFail();
-        $service = app(\App\Services\MembershipPaymentService::class);
+        $package = PaketMembership::where('kode_paket_membership', 'PKT-0001')->firstOrFail();
+        $service = app(MembershipPaymentService::class);
 
         foreach ([
             ['2024-01-31', '2024-02-01'],
@@ -363,7 +370,9 @@ class MembershipPaymentApiTest extends TestCase
         $package = PaketMembership::firstOrFail();
         $membership = Membership::create(['id_member' => $member->id_member, 'id_paket_membership' => $package->id_paket_membership, 'harga_paket_snapshot' => $package->harga, 'durasi_paket_snapshot' => $package->durasi, 'tanggal_mulai' => now()->toDateString(), 'tanggal_berakhir' => now()->toDateString(), 'status_membership' => 'pending']);
         $payment = $this->asKasir()->postJson('/api/v1/payments', ['id_membership' => $membership->id_membership, 'metode_pembayaran' => 'tunai'])->assertCreated()->json('data');
-        Event::listen('eloquent.updated: '.Membership::class, static function (): void { throw new \RuntimeException('simulated activation failure'); });
+        Event::listen('eloquent.updated: '.Membership::class, static function (): void {
+            throw new \RuntimeException('simulated activation failure');
+        });
         try {
             $this->asKasir()->postJson('/api/v1/payments/'.$payment['id_pembayaran_membership'].'/confirm')->assertServerError();
         } finally {
@@ -379,7 +388,9 @@ class MembershipPaymentApiTest extends TestCase
         $package = PaketMembership::firstOrFail();
         $membership = Membership::create(['id_member' => $member->id_member, 'id_paket_membership' => $package->id_paket_membership, 'harga_paket_snapshot' => $package->harga, 'durasi_paket_snapshot' => $package->durasi, 'tanggal_mulai' => now()->toDateString(), 'tanggal_berakhir' => now()->toDateString(), 'status_membership' => 'pending']);
         $payment = $this->asKasir()->postJson('/api/v1/payments', ['id_membership' => $membership->id_membership, 'metode_pembayaran' => 'tunai'])->assertCreated()->json('data');
-        Event::listen('eloquent.updated: '.PembayaranMembership::class, static function (): void { throw new \RuntimeException('simulated payment failure'); });
+        Event::listen('eloquent.updated: '.PembayaranMembership::class, static function (): void {
+            throw new \RuntimeException('simulated payment failure');
+        });
         try {
             $this->asKasir()->postJson('/api/v1/payments/'.$payment['id_pembayaran_membership'].'/confirm')->assertServerError();
         } finally {

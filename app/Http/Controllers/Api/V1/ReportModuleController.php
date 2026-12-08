@@ -2,13 +2,18 @@
 
 namespace App\Http\Controllers\Api\V1;
 
+use App\Exports\ModuleReportExcelExport;
+use App\Exports\ModuleReportPdfExport;
 use App\Http\Controllers\Controller;
-use App\Http\Requests\Api\V1\{CheckinReportRequest, InventoryReportRequest, MembershipReportRequest};
-use App\Services\{CheckinReportService, InventoryReportService, MembershipReportService};
+use App\Http\Requests\Api\V1\CheckinReportRequest;
+use App\Http\Requests\Api\V1\InventoryReportRequest;
+use App\Http\Requests\Api\V1\MembershipReportRequest;
+use App\Services\CheckinReportService;
+use App\Services\InventoryReportService;
+use App\Services\MembershipReportService;
 use App\Support\ApiResponse;
-use App\Exports\{ModuleReportExcelExport, ModuleReportPdfExport};
-use Maatwebsite\Excel\Facades\Excel;
 use Illuminate\Http\Request;
+use Maatwebsite\Excel\Facades\Excel;
 
 class ReportModuleController extends Controller
 {
@@ -23,6 +28,7 @@ class ReportModuleController extends Controller
         $report = $this->membership->report($request->input('start'), $request->input('end'), $request->validated());
         $page = $report['transactions'];
         unset($report['transactions']);
+
         return ApiResponse::success('Laporan membership berhasil diambil', [...$report, 'transactions' => $page->items()], [
             'current_page' => $page->currentPage(), 'per_page' => $page->perPage(), 'total' => $page->total(), 'last_page' => $page->lastPage(),
         ]);
@@ -33,6 +39,7 @@ class ReportModuleController extends Controller
         $report = $this->checkins->report($request->validated());
         $page = $report['data'];
         unset($report['data']);
+
         return ApiResponse::success('Laporan check-in berhasil diambil', [...$report, 'data' => $page->items()], [
             'current_page' => $page->currentPage(), 'per_page' => $page->perPage(), 'total' => $page->total(), 'last_page' => $page->lastPage(),
         ]);
@@ -43,6 +50,7 @@ class ReportModuleController extends Controller
         $report = $this->inventory->report($request->validated());
         $page = $report['data'];
         unset($report['data']);
+
         return ApiResponse::success('Snapshot persediaan berhasil diambil', [...$report, 'data' => $page->items()], [
             'current_page' => $page->currentPage(), 'per_page' => $page->perPage(), 'total' => $page->total(), 'last_page' => $page->lastPage(),
         ]);
@@ -77,7 +85,10 @@ class ReportModuleController extends Controller
             }
         } while ($filters['page'] <= $page->lastPage());
         $summary = $report['summary'] ?? [];
-        $title = match ($module) { 'membership' => 'Membership', 'checkins' => 'Check-in Member', default => 'Persediaan' };
+        $title = match ($module) {
+            'membership' => 'Membership', 'checkins' => 'Check-in Member', default => 'Persediaan'
+        };
+
         return $format === 'xlsx'
             ? Excel::download(new ModuleReportExcelExport($title, $summary, $rows), 'laporan-'.strtolower($module).'.xlsx')
             : (new ModuleReportPdfExport($title, $summary, $rows, $request->user()->nama_lengkap, now('Asia/Jakarta')->format('d-m-Y H:i:s')))->response();

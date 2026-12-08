@@ -2,7 +2,6 @@
 
 namespace Tests\Feature;
 
-use App\Models\FcmDeviceToken;
 use App\Models\Pengguna;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\DB;
